@@ -1,0 +1,84 @@
+# Receiver Hub
+
+The `ReceiverHub` is the single entry point on each target chain. It takes whatever a bridge or
+relayer delivers, has a `Decoder` module turn it back into the calls governance sent, and makes
+those calls as the owner of the Uniswap protocol on that chain. It knows nothing about any
+particular bridge. That knowledge is in the `Decoder` modules.
+
+## Configuration
+
+The owner sets two mappings. The owner is the deployer until it calls `transferOwnership`.
+
+| Mapping             | Setter                 | Holds                                           |
+| ------------------- | ---------------------- | ----------------------------------------------- |
+| `decoders`          | `setDecoder`           | The `Decoder` for a function selector           |
+| `supportsInterface` | `setSupportsInterface` | Whether the hub reports an ERC-165 interface ID |
+
+Each selector has one decoder, and setting it to the zero address unsets the selector. Each bridge
+delivers under its own selector, so a chain served by more than one bridge has one decoder per
+bridge.
+
+| Bridge                                | Selector     | Function                                        |
+| ------------------------------------- | ------------ | ----------------------------------------------- |
+| [CCIP](./ccip.md)                     | `0x85572ffb` | `ccipReceive(Any2EVMMessage)`                   |
+| [Wormhole](./wormhole.md)             | `0x310e5baa` | `wormholeCall(bytes)`                           |
+| [Arbitrum Orbit](./arbitrum-orbit.md) | `0xc9216d13` | `arbitrumCall(Call[])`                          |
+| [OP Stack](./op-stack.md)             | `0xdfdc5b02` | `crossDomainMessengerCall(Call[])`              |
+| [Polygon Fx](./polygon-fx.md)         | `0x9a7c4b71` | `processMessageFromRoot(uint256,address,bytes)` |
+
+`supportsInterface` is for bridges that ask the receiver, through ERC-165, whether it accepts their
+messages. Every interface ID is unsupported until the owner sets it. Only CCIP asks, and it needs
+both `0x01ffc9a7` (ERC-165) and `0x85572ffb` (`IAny2EVMMessageReceiver`).
+
+## Receiving
+
+The hub has no function for any bridge. Every message arrives at its `fallback`, which is payable
+and open to any caller. For each message it:
+
+1. Looks up the decoder for `msg.sig`, and reverts with `NoDecoderForSelector(selector)` if there is
+   none.
+2. Calls `decoder.decode(msg.sender, msg.data)`, which checks the message and returns a list of
+   `Call`s (`target`, `value`, `data`).
+3. Makes each call in order with its value, and reverts with `CallFail(target, revertData)` if one
+   fails.
+4. Emits `CallsReceived(caller, selector, decoder)` once, after the last call.
+
+The hub dispatches on the selector and not on the caller, because some bridges let anyone relay a
+message. It checks nothing about the message itself. It hands the caller and the full calldata to
+the decoder, and the decoder decides what proves the message came from the `SenderHub`. See
+[Authentication](./bridge-details.md#authentication).
+
+The hub makes the calls itself instead of leaving them to the decoder, so the caller every target
+sees is the `ReceiverHub`. That is the address that must hold the roles governance uses on the
+chain.
+
+## Ether
+
+Call values are paid from the hub's Ether balance. That is the Ether delivered with the message,
+which only Arbitrum Orbit and the OP Stack carry, plus anything the hub already holds. The hub does
+not compare `msg.value` to what the calls spend, so any excess stays in the hub, where a later
+message can spend it. A call the balance cannot cover fails, and the message reverts with
+`CallFail`.
+
+The hub also has a `receive` function, so anyone can fund it with a plain transfer.
+
+There is no `withdraw`. Ether leaves the hub only as the value of a decoded call, so governance
+takes it out by sending an action with a call that carries it.
+
+## Notes
+
+- A message is atomic. One failed call, or a revert in the decoder, reverts all of it. What happens
+  to a reverted message is up to the bridge, see [Retries](./bridge-details.md#retries).
+- A decoder's revert passes through with the decoder's own error. Only a failed call is wrapped in
+  `CallFail`.
+- The hub's own functions take precedence over the `fallback`. A decoder set under the selector of
+  `owner`, `transferOwnership`, `decoders`, `supportsInterface`, `setDecoder` or
+  `setSupportsInterface` is never reached.
+- Calldata of one to three bytes is dispatched on those bytes padded with zeros. Empty calldata
+  goes to `receive` and never reaches a decoder.
+- `setDecoder` does not check that the decoder is a contract. A message under a selector whose
+  decoder has no code reverts with no data.
+- The setters are owner-only and every decoded call comes from the hub, so a bridged action can
+  change the hub's configuration only if the hub is its own owner.
+- The hub has no reentrancy guard. A target that calls back into the hub is dispatched like any
+  other caller, and must pass the decoder's checks.

@@ -20,4 +20,6 @@ the `ReceiverHub`.
 
 ## System Components
 
-- 
+- [`SenderHub`](./sender-hub.md)
+- [`ReceiverHub`](./receiver-hub.md)
+- [`Encoder` & `Decoder` modules](./modules.md)
