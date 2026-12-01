@@ -7,7 +7,8 @@ libs = ["lib"]
 #
 # - 8429: "Virtual modifiers are deprecated and scheduled for removal" in solmate/auth/Owned
 # - 3860: ".. This contract may not be deployable on Mainnet. .." in test/unit/
-ignored_error_codes = [8429, 3860]
+# - 5574: "Contract code size .. exceeds 24576 bytes .." in script/, which is never deployed
+ignored_error_codes = [8429, 3860, 5574]
 
 # ignoring mocks and test helpers in coverage checks
 no_match_coverage = "test/(mocks|utils)/"
