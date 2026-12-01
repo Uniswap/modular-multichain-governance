@@ -124,7 +124,7 @@ can change it. The encoder reads it in the same transaction as the send, so it c
 
 The `SenderHub` pays it from the Ether the `Timelock` sends with `sendMultichainActions`. Too little
 reverts the whole batch with `CallFail`. Any excess stays on the `SenderHub`, where it pays toward
-later bridge calls and cannot be withdrawn.
+later bridge calls until the owner calls `withdraw`.
 
 Nothing is paid toward the target chain. Whoever relays pays the gas there and chooses how much to
 send, as the message carries no gas limit. See [Gas Estimation](./gas-estimation.md) for sizing the

@@ -116,7 +116,7 @@ cannot go stale.
 
 The `SenderHub` pays it from the Ether the `Timelock` sends with `sendMultichainActions`. Too little
 reverts the whole batch with `CallFail`. Any excess stays on the `SenderHub`, where it pays toward
-later bridge calls and cannot be withdrawn.
+later bridge calls until the owner calls `withdraw`.
 
 > Note: The value attached to a proposal is fixed when it is proposed, while the fee is quoted when
 > it executes. The value needs a margin above the fee quoted at proposal time.

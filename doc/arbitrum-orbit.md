@@ -124,7 +124,7 @@ encoder serves. See [Gas Estimation](./gas-estimation.md) for sizing `gasLimit`.
 
 The `SenderHub` pays the call values and the gas value from the Ether the `Timelock` sends with
 `sendMultichainActions`. Too little reverts the whole batch with `CallFail`. Any excess stays on the
-`SenderHub`, where it pays toward later bridge calls and cannot be withdrawn.
+`SenderHub`, where it pays toward later bridge calls until the owner calls `withdraw`.
 
 What a ticket does not spend is refunded on L2 to `excessFeeRefundAddress`: the part of
 `maxSubmissionCost` above the submission fee, the part of `maxFeePerGas` above the L2 base fee on

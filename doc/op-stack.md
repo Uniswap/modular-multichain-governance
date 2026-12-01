@@ -153,7 +153,7 @@ called on Optimism's messenger directly, without the hubs.
 The encoder sets the sum of the calls' values as the value of the bridge call. The `SenderHub` pays
 it from the Ether the `Timelock` sends with `sendMultichainActions`. Too little reverts the whole
 batch with `CallFail`. Any excess stays on the `SenderHub`, where it pays toward later bridge calls
-and cannot be withdrawn.
+until the owner calls `withdraw`.
 
 The portal mints the Ether on L2. The `L2CrossDomainMessenger` passes all of it to the
 `ReceiverHub` with the message, and the `ReceiverHub` passes each call its own value. While a
