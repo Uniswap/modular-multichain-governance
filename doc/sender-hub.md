@@ -1,0 +1,38 @@
+# Sender Hub
+
+The `SenderHub` is the single entry point on Ethereum. Its owner (governance) hands it a list of
+multichain actions, and it turns each one into bridge calls and makes them. It knows nothing about
+any particular bridge. That knowledge is in the `Encoder` modules.
+
+## Configuration
+
+The owner sets two addresses per target chain ID.
+
+| Mapping        | Setter           | Holds                                              |
+| -------------- | ---------------- | -------------------------------------------------- |
+| `encoders`     | `setEncoder`     | The `Encoder` for the bridge that serves the chain |
+| `receiverHubs` | `setReceiverHub` | The `ReceiverHub` on the chain                     |
+
+Each chain ID has one encoder, so changing a chain's bridge means pointing it at a different one.
+
+## Sending
+
+`sendMultichainActions(actions)` is owner-only and payable. For each action it:
+
+1. Looks up the encoder for `action.chainId`, and reverts with `EncoderNotSet` if there is none.
+2. Calls `encoder.encode(receiverHubs[chainId], action)`, which returns a list of `Call`s
+   (`target`, `value`, `data`) addressed to the bridge.
+3. Makes each call with its value, and reverts with `CallFail(bridge, revertData)` if one fails.
+4. Emits `SendMultichainAction(chainId, bridge, encoder)` for each call made.
+
+The hub makes the bridge calls itself instead of leaving them to the encoder, so the sender every
+bridge records is the `SenderHub`. That is the address the decoders on the remote chains check.
+
+## Notes
+
+- The batch is atomic. One failed encode or bridge call reverts every action in it.
+- The hub does not check that a `ReceiverHub` is set. Encoders that need one revert with
+  `InvalidReceiverHub`.
+- Bridge fees and call values are paid from the Ether sent with the call. The hub does not compare
+  `msg.value` to what the calls spend, so any excess stays in the hub and a later send can spend
+  it.

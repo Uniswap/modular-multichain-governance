@@ -1,0 +1,81 @@
+vars: {
+    d2-config: {
+        layout-engine: elk
+    }
+}
+direction: right
+grid-columns: 1
+grid-gap: 80
+
+style: {
+    fill: "#202020"
+}
+
+*.style: {
+    stroke: "#f50db4"
+    fill: "#303030"
+    font-color: "#f0f0f0"
+    border-radius: 4
+}
+
+*.*.style: {
+    stroke: "#f50db4"
+    fill: "#303030"
+    font-color: "#f0f0f0"
+}
+
+(** -> **)[*].style {
+    stroke: "#f50db4"
+    font-color: "#f0f0f0"
+    animated: true
+}
+(** <- **)[*].style {
+    stroke: "#f50db4"
+    font-color: "#f0f0f0"
+    animated: true
+}
+
+
+Ethereum: {
+    direction: right
+    label.near: top-left
+    style: {
+        stroke: "#303030"
+    }
+
+    Timelock.style.border-radius: 999
+    SenderHub
+    WormholeEncoder.shape: parallelogram
+    Core: Wormhole core
+
+    Timelock -> SenderHub: sendMultichainActions
+    SenderHub -> WormholeEncoder: encode
+    SenderHub <- WormholeEncoder
+    SenderHub -> Core: publishMessage
+}
+
+Target: Target chain {
+    direction: right
+    label.near: top-left
+    style: {
+        stroke: "#303030"
+    }
+
+    Relayer: Relayer (anyone) {
+        style.border-radius: 999
+    }
+    ReceiverHub
+    WormholeDecoder.shape: parallelogram
+    Core: Wormhole core
+    Targets.style.border-radius: 999
+
+    Relayer -> ReceiverHub: wormholeCall
+    ReceiverHub -> WormholeDecoder: decode
+    ReceiverHub <- WormholeDecoder
+    WormholeDecoder -> Core: parseAndVerifyVM
+    ReceiverHub -> Targets: calls
+}
+
+Ethereum.Core -> Target.Relayer: guardians sign {
+    style.stroke: "#007d9f"
+}

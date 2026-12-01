@@ -1,0 +1,72 @@
+vars: {
+    d2-config: {
+        layout-engine: elk
+    }
+}
+direction: right
+
+style: {
+    fill: "#202020"
+}
+
+*.style: {
+    stroke: "#f50db4"
+    fill: "#303030"
+    font-color: "#f0f0f0"
+    border-radius: 4
+}
+
+*.*.style: {
+    stroke: "#f50db4"
+    fill: "#303030"
+    font-color: "#f0f0f0"
+}
+
+*.*.*.style: {
+    stroke: "#f50db4"
+    fill: "#303030"
+    font-color: "#f0f0f0"
+}
+
+(** -> **)[*].style {
+    stroke: "#f50db4"
+    font-color: "#f0f0f0"
+    animated: true
+}
+(** <- **)[*].style {
+    stroke: "#f50db4"
+    font-color: "#f0f0f0"
+    animated: true
+}
+
+
+Ethereum: {
+    style: {
+        stroke: "#303030"
+    }
+
+    Governance.style.border-radius: 999
+    SenderHub
+    Encoder.shape: parallelogram
+
+    Governance -> SenderHub -> Encoder -> SenderHub -> Bridge
+}
+
+Remote: {
+    style: {
+        stroke: "#303030"
+    }
+
+    Target.style.border-radius: 999
+    Decoder.shape: parallelogram
+
+    Decoder -> ReceiverHub
+    Decoder <- ReceiverHub
+    Bridge -> ReceiverHub
+
+    ReceiverHub -> Target
+}
+
+Ethereum.Bridge -> Remote.Bridge: magic {
+    style.stroke: "#007d9f"
+}
