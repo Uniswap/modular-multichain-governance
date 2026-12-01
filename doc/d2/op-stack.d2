@@ -1,0 +1,79 @@
+vars: {
+    d2-config: {
+        layout-engine: elk
+    }
+}
+direction: right
+grid-columns: 1
+grid-gap: 80
+
+style: {
+    fill: "#202020"
+}
+
+*.style: {
+    stroke: "#f50db4"
+    fill: "#303030"
+    font-color: "#f0f0f0"
+    border-radius: 4
+}
+
+*.*.style: {
+    stroke: "#f50db4"
+    fill: "#303030"
+    font-color: "#f0f0f0"
+}
+
+(** -> **)[*].style {
+    stroke: "#f50db4"
+    font-color: "#f0f0f0"
+    animated: true
+}
+(** <- **)[*].style {
+    stroke: "#f50db4"
+    font-color: "#f0f0f0"
+    animated: true
+}
+
+
+Ethereum: {
+    direction: right
+    label.near: top-left
+    style: {
+        stroke: "#303030"
+    }
+
+    Timelock.style.border-radius: 999
+    SenderHub
+    L1CrossDomainMessengerEncoder.shape: parallelogram
+    L1CrossDomainMessenger
+    OptimismPortal2
+
+    Timelock -> SenderHub: sendMultichainActions
+    SenderHub -> L1CrossDomainMessengerEncoder: encode
+    SenderHub <- L1CrossDomainMessengerEncoder
+    SenderHub -> L1CrossDomainMessenger: sendMessage
+    L1CrossDomainMessenger -> OptimismPortal2
+}
+
+Target: OP Stack chain {
+    direction: right
+    label.near: top-left
+    style: {
+        stroke: "#303030"
+    }
+
+    L2CrossDomainMessenger
+    ReceiverHub
+    L1CrossDomainMessengerDecoder.shape: parallelogram
+    Targets.style.border-radius: 999
+
+    L2CrossDomainMessenger -> ReceiverHub: crossDomainMessengerCall
+    ReceiverHub -> L1CrossDomainMessengerDecoder: decode
+    ReceiverHub <- L1CrossDomainMessengerDecoder
+    ReceiverHub -> Targets: calls
+}
+
+Ethereum.OptimismPortal2 -> Target.L2CrossDomainMessenger: deposit transaction {
+    style.stroke: "#007d9f"
+}

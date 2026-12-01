@@ -1,0 +1,85 @@
+vars: {
+    d2-config: {
+        layout-engine: elk
+    }
+}
+direction: right
+grid-columns: 1
+grid-gap: 80
+
+style: {
+    fill: "#202020"
+}
+
+*.style: {
+    stroke: "#f50db4"
+    fill: "#303030"
+    font-color: "#f0f0f0"
+    border-radius: 4
+}
+
+*.*.style: {
+    stroke: "#f50db4"
+    fill: "#303030"
+    font-color: "#f0f0f0"
+}
+
+(** -> **)[*].style {
+    stroke: "#f50db4"
+    font-color: "#f0f0f0"
+    animated: true
+}
+(** <- **)[*].style {
+    stroke: "#f50db4"
+    font-color: "#f0f0f0"
+    animated: true
+}
+
+
+Ethereum: {
+    direction: right
+    label.near: top-left
+    style: {
+        stroke: "#303030"
+    }
+
+    Timelock.style.border-radius: 999
+    SenderHub
+    CCIPEncoder.shape: parallelogram
+    Router
+    OnRamp
+
+    Timelock -> SenderHub: sendMultichainActions
+    SenderHub -> CCIPEncoder: encode
+    SenderHub <- CCIPEncoder
+    SenderHub -> Router: ccipSend
+    Router -> OnRamp
+}
+
+Target: Target chain {
+    direction: right
+    label.near: top-left
+    style: {
+        stroke: "#303030"
+    }
+
+    Executor: Executor (anyone) {
+        style.border-radius: 999
+    }
+    OffRamp
+    Router
+    ReceiverHub
+    CCIPDecoder.shape: parallelogram
+    Targets.style.border-radius: 999
+
+    Executor -> OffRamp: execute
+    OffRamp -> Router
+    Router -> ReceiverHub: ccipReceive
+    ReceiverHub -> CCIPDecoder: decode
+    ReceiverHub <- CCIPDecoder
+    ReceiverHub -> Targets: calls
+}
+
+Ethereum.OnRamp -> Target.OffRamp: committee signs {
+    style.stroke: "#007d9f"
+}
