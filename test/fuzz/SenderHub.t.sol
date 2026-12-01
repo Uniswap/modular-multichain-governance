@@ -186,6 +186,60 @@ contract SenderHubFuzzTest is Test {
         assertEq(totalForwarded, msgValue - address(senderHub).balance);
     }
 
+    function testFuzzWithdraw(
+        address owner,
+        address caller,
+        bool callerIsOwner,
+        uint256 excess,
+        uint256 ownerBalance
+    ) public {
+        if (callerIsOwner) caller = owner;
+        else if (caller == owner) caller = address(uint160(caller) ^ 1);
+
+        vm.assume(owner != VM_ADDRESS && caller != VM_ADDRESS);
+        vm.assume(owner.code.length == 0);
+        assumeNotPrecompile(owner);
+
+        excess = bound(excess, 0, 100 ether);
+        ownerBalance = bound(ownerBalance, 0, 100 ether);
+
+        vm.prank(owner);
+        SenderHub senderHub = new SenderHub();
+
+        MockEncoder encoder = new MockEncoder();
+
+        vm.prank(owner);
+        senderHub.setEncoder(CHAIN_ID, address(encoder));
+
+        MultichainAction[] memory actions = new MultichainAction[](1);
+        actions[0].chainId = CHAIN_ID;
+        actions[0].calls = new Call[](0);
+
+        // The encoder returns no bridge calls, so all of the value sent is excess.
+        vm.deal(owner, ownerBalance + excess);
+
+        vm.prank(owner);
+        senderHub.sendMultichainActions{value: excess}(actions);
+
+        assertEq(address(senderHub).balance, excess);
+        assertEq(owner.balance, ownerBalance);
+
+        if (caller == owner) {
+            vm.prank(caller);
+            senderHub.withdraw();
+
+            assertEq(address(senderHub).balance, 0);
+            assertEq(owner.balance, ownerBalance + excess);
+        } else {
+            vm.prank(caller);
+            vm.expectRevert("UNAUTHORIZED");
+            senderHub.withdraw();
+
+            assertEq(address(senderHub).balance, excess);
+            assertEq(owner.balance, ownerBalance);
+        }
+    }
+
     function testFuzzSendMultichainActionsBridgeCallFail(
         address bridge,
         uint256 value,

@@ -13,6 +13,9 @@ interface ISenderHub {
     /// @param revertData Data reverted.
     error CallFail(address bridge, bytes revertData);
 
+    /// @notice Thrown when the owner does not accept the Ether withdrawn.
+    error WithdrawFail();
+
     /// @notice Logged when encoder is set.
     /// @param chainId Chain the encoder targets.
     /// @param encoder Encoder module.
@@ -50,6 +53,10 @@ interface ISenderHub {
     /// @param chainId Chain Id.
     /// @param receiverHub Receiver hub.
     function setReceiverHub(uint256 chainId, address receiverHub) external;
+
+    /// @notice Sends the Ether balance to the owner.
+    /// @dev The balance is what earlier sends were paid in excess of what their bridge calls spent.
+    function withdraw() external;
 
     /// @notice Sends an array of multichain actions.
     /// @param actions Multichain actions.

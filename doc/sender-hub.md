@@ -28,11 +28,23 @@ Each chain ID has one encoder, so changing a chain's bridge means pointing it at
 The hub makes the bridge calls itself instead of leaving them to the encoder, so the sender every
 bridge records is the `SenderHub`. That is the address the decoders on the remote chains check.
 
+## Withdrawing
+
+Bridge fees and call values are paid from the Ether sent with `sendMultichainActions`. The hub does
+not compare `msg.value` to what the calls spend, so any excess stays in the hub, where a later send
+can spend it.
+
+`withdraw()` is owner-only and sends the hub's whole Ether balance to the owner. It reverts with
+`WithdrawFail` if the owner does not accept the Ether. A proposal can call it straight after
+`sendMultichainActions` to take back the excess in the same transaction.
+
+Withdrawing does not affect retries. Every bridge retries a failed message on the target chain,
+with Ether that left the hub when the message was sent. An action that failed to send from L1
+reverted with its Ether, and is sent again with its own.
+
 ## Notes
 
 - The batch is atomic. One failed encode or bridge call reverts every action in it.
 - The hub does not check that a `ReceiverHub` is set. Encoders that need one revert with
   `InvalidReceiverHub`.
-- Bridge fees and call values are paid from the Ether sent with the call. The hub does not compare
-  `msg.value` to what the calls spend, so any excess stays in the hub and a later send can spend
-  it.
+- The hub has no `receive` function, so it takes Ether only through `sendMultichainActions`.

@@ -571,6 +571,164 @@ contract SenderHubTest is Test {
         assertEq(address(senderHub).balance, 0);
     }
 
+    function testWithdraw() public {
+        vm.deal(admin, FUNDING);
+
+        vm.prank(admin);
+        senderHub.setEncoder(CHAIN_ID, address(encoder));
+
+        vm.prank(admin);
+        senderHub.setReceiverHub(CHAIN_ID, receiverHub);
+
+        Call[] memory bridgeCalls = new Call[](1);
+        bridgeCalls[0] = Call({target: address(bridge), value: SPENT_VALUE, data: BRIDGE_DATA});
+        encoder.setReturnCalls(bridgeCalls);
+
+        MultichainAction[] memory actions = new MultichainAction[](1);
+        actions[0].chainId = CHAIN_ID;
+        actions[0].calls = new Call[](0);
+
+        vm.prank(admin);
+        senderHub.sendMultichainActions{value: BRIDGE_VALUE}(actions);
+
+        assertEq(address(senderHub).balance, BRIDGE_VALUE - SPENT_VALUE);
+        assertEq(admin.balance, FUNDING - BRIDGE_VALUE);
+
+        vm.prank(admin);
+        senderHub.withdraw();
+
+        assertEq(address(senderHub).balance, 0);
+        assertEq(admin.balance, FUNDING - SPENT_VALUE);
+        assertEq(address(bridge).balance, SPENT_VALUE);
+    }
+
+    function testWithdrawZeroBalance() public {
+        assertEq(address(senderHub).balance, 0);
+
+        vm.prank(admin);
+        senderHub.withdraw();
+
+        assertEq(address(senderHub).balance, 0);
+        assertEq(admin.balance, 0);
+    }
+
+    function testWithdrawNotOwner() public {
+        vm.deal(address(senderHub), BRIDGE_VALUE);
+
+        vm.prank(bob);
+        vm.expectRevert("UNAUTHORIZED");
+        senderHub.withdraw();
+
+        assertEq(address(senderHub).balance, BRIDGE_VALUE);
+        assertEq(bob.balance, 0);
+    }
+
+    function testWithdrawAfterOwnershipTransfer() public {
+        vm.deal(address(senderHub), BRIDGE_VALUE);
+
+        vm.prank(admin);
+        senderHub.transferOwnership(bob);
+
+        vm.prank(admin);
+        vm.expectRevert("UNAUTHORIZED");
+        senderHub.withdraw();
+
+        vm.prank(bob);
+        senderHub.withdraw();
+
+        assertEq(address(senderHub).balance, 0);
+        assertEq(bob.balance, BRIDGE_VALUE);
+        assertEq(admin.balance, 0);
+    }
+
+    function testWithdrawOwnerRejectsEther() public {
+        // The mock encoder has no `receive` or `fallback`, so it cannot take Ether.
+        vm.prank(address(encoder));
+        SenderHub rejecting = new SenderHub();
+
+        vm.deal(address(rejecting), BRIDGE_VALUE);
+
+        vm.prank(address(encoder));
+        vm.expectRevert(ISenderHub.WithdrawFail.selector);
+        rejecting.withdraw();
+
+        assertEq(address(rejecting).balance, BRIDGE_VALUE);
+    }
+
+    function testWithdrawThenSend() public {
+        vm.deal(admin, FUNDING);
+        vm.deal(address(senderHub), BRIDGE_VALUE);
+
+        vm.prank(admin);
+        senderHub.setEncoder(CHAIN_ID, address(encoder));
+
+        vm.prank(admin);
+        senderHub.setReceiverHub(CHAIN_ID, receiverHub);
+
+        Call[] memory bridgeCalls = new Call[](1);
+        bridgeCalls[0] = Call({target: address(bridge), value: BRIDGE_VALUE, data: BRIDGE_DATA});
+        encoder.setReturnCalls(bridgeCalls);
+
+        MultichainAction[] memory actions = new MultichainAction[](1);
+        actions[0].chainId = CHAIN_ID;
+        actions[0].calls = new Call[](0);
+
+        vm.prank(admin);
+        senderHub.withdraw();
+
+        // The balance an earlier send left is gone, so a send without value no longer has it to spend.
+        vm.prank(admin);
+        (bool success, bytes memory returnData) =
+            address(senderHub).call(abi.encodeCall(SenderHub.sendMultichainActions, (actions)));
+
+        assertFalse(success);
+        assertEq(
+            returnData,
+            abi.encodeWithSelector(ISenderHub.CallFail.selector, address(bridge), bytes(""))
+        );
+
+        vm.prank(admin);
+        senderHub.sendMultichainActions{value: BRIDGE_VALUE}(actions);
+
+        assertEq(bridge.callCount(), 1);
+        assertEq(address(bridge).balance, BRIDGE_VALUE);
+        assertEq(address(senderHub).balance, 0);
+    }
+
+    function testWithdrawReenteredByBridge() public {
+        vm.deal(admin, FUNDING);
+
+        vm.prank(admin);
+        senderHub.setEncoder(CHAIN_ID, address(encoder));
+
+        vm.prank(admin);
+        senderHub.setReceiverHub(CHAIN_ID, receiverHub);
+
+        // The bridge is not the owner, so it cannot withdraw the hub's Ether in the middle of a send.
+        bridge.setReenter(address(senderHub), abi.encodeCall(SenderHub.withdraw, ()), 0);
+
+        Call[] memory bridgeCalls = new Call[](1);
+        bridgeCalls[0] = Call({target: address(bridge), value: 0, data: BRIDGE_DATA});
+        encoder.setReturnCalls(bridgeCalls);
+
+        MultichainAction[] memory actions = new MultichainAction[](1);
+        actions[0].chainId = CHAIN_ID;
+        actions[0].calls = new Call[](0);
+
+        vm.prank(admin);
+        (bool success, bytes memory returnData) = address(senderHub).call{value: BRIDGE_VALUE}(
+            abi.encodeCall(SenderHub.sendMultichainActions, (actions))
+        );
+
+        assertFalse(success);
+        assertEq(
+            returnData,
+            abi.encodeWithSelector(ISenderHub.CallFail.selector, address(bridge), bytes(""))
+        );
+        assertEq(admin.balance, FUNDING);
+        assertEq(address(senderHub).balance, 0);
+    }
+
     function testEncodersDefault() public view {
         assertEq(senderHub.encoders(0), address(0x00));
         assertEq(senderHub.encoders(CHAIN_ID), address(0x00));

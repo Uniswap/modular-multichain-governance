@@ -32,6 +32,13 @@ contract SenderHub is Owned(msg.sender), ISenderHub {
     }
 
     /// @inheritdoc ISenderHub
+    function withdraw() public onlyOwner {
+        (bool success,) = owner.call{value: address(this).balance}(new bytes(0));
+
+        require(success, WithdrawFail());
+    }
+
+    /// @inheritdoc ISenderHub
     function sendMultichainActions(MultichainAction[] calldata actions) public payable onlyOwner {
         for (uint256 i; i < actions.length; i++) {
             uint256 chainId = actions[i].chainId;
