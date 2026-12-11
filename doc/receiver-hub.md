@@ -27,8 +27,9 @@ bridge.
 | [Polygon Fx](./polygon-fx.md)         | `0x9a7c4b71` | `processMessageFromRoot(uint256,address,bytes)` |
 
 `supportsInterface` is for bridges that ask the receiver, through ERC-165, whether it accepts their
-messages. Every interface ID is unsupported until the owner sets it. Only CCIP asks, and it needs
-both `0x01ffc9a7` (ERC-165) and `0x85572ffb` (`IAny2EVMMessageReceiver`).
+messages. The constructor declares `0x01ffc9a7` (ERC-165), and every other interface ID is
+unsupported until the owner sets it. Only CCIP asks, and it also needs `0x85572ffb`
+(`IAny2EVMMessageReceiver`).
 
 ## Receiving
 

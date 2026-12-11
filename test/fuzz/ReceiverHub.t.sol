@@ -12,6 +12,7 @@ contract ReceiverHubFuzzTest is Test {
     address internal admin = vm.addr(100);
     address internal relayer = vm.addr(101);
     bytes4 internal constant DECODER_SELECTOR = 0x11223344;
+    bytes4 internal constant ERC165_INTERFACE_ID = 0x01ffc9a7;
 
     function testFuzzSetDecoder(
         address owner,
@@ -75,8 +76,19 @@ contract ReceiverHubFuzzTest is Test {
             vm.expectRevert("UNAUTHORIZED");
             receiverHub.setSupportsInterface(interfaceId, support);
 
-            assertFalse(receiverHub.supportsInterface(interfaceId));
+            assertEq(receiverHub.supportsInterface(interfaceId), interfaceId == ERC165_INTERFACE_ID);
         }
+    }
+
+    function testFuzzSupportsInterfaceDefault(address owner, bytes4 interfaceId) public {
+        vm.assume(owner != VM_ADDRESS);
+        vm.assume(interfaceId != ERC165_INTERFACE_ID);
+
+        vm.prank(owner);
+        ReceiverHub receiverHub = new ReceiverHub();
+
+        assertTrue(receiverHub.supportsInterface(ERC165_INTERFACE_ID));
+        assertFalse(receiverHub.supportsInterface(interfaceId));
     }
 
     function testFuzzFallback(

@@ -28,6 +28,7 @@ contract ReceiverHubTest is Test {
     bytes4 internal constant PADDED_SELECTOR = 0xab000000;
     bytes4 internal constant OWNER_SELECTOR = bytes4(keccak256("owner()"));
     bytes4 internal constant ERC165_INTERFACE_ID = 0x01ffc9a7;
+    bytes4 internal constant OTHER_INTERFACE_ID = 0xa1b2c3d4;
     bytes4 internal constant UNSUPPORTED_INTERFACE_ID = 0xffffffff;
 
     bytes internal constant DISPATCH_CALLDATA = hex"11223344";
@@ -54,11 +55,14 @@ contract ReceiverHubTest is Test {
     function testConstructor() public {
         vm.expectEmit();
         emit Owned.OwnershipTransferred(address(0x00), admin);
+        vm.expectEmit();
+        emit IReceiverHub.SetSupportsInterface(ERC165_INTERFACE_ID, true);
 
         vm.prank(admin);
         ReceiverHub fresh = new ReceiverHub();
 
         assertEq(fresh.owner(), admin);
+        assertTrue(fresh.supportsInterface(ERC165_INTERFACE_ID));
     }
 
     function testSetDecoder() public {
@@ -128,39 +132,40 @@ contract ReceiverHubTest is Test {
 
     function testSetSupportsInterface() public {
         vm.expectEmit(address(receiverHub));
-        emit IReceiverHub.SetSupportsInterface(ERC165_INTERFACE_ID, true);
+        emit IReceiverHub.SetSupportsInterface(OTHER_INTERFACE_ID, true);
 
         vm.prank(admin);
-        receiverHub.setSupportsInterface(ERC165_INTERFACE_ID, true);
+        receiverHub.setSupportsInterface(OTHER_INTERFACE_ID, true);
 
-        assertTrue(receiverHub.supportsInterface(ERC165_INTERFACE_ID));
+        assertTrue(receiverHub.supportsInterface(OTHER_INTERFACE_ID));
     }
 
     function testSetSupportsInterfaceFalse() public {
         vm.prank(admin);
-        receiverHub.setSupportsInterface(ERC165_INTERFACE_ID, true);
+        receiverHub.setSupportsInterface(OTHER_INTERFACE_ID, true);
 
         vm.expectEmit(address(receiverHub));
-        emit IReceiverHub.SetSupportsInterface(ERC165_INTERFACE_ID, false);
+        emit IReceiverHub.SetSupportsInterface(OTHER_INTERFACE_ID, false);
 
         vm.prank(admin);
-        receiverHub.setSupportsInterface(ERC165_INTERFACE_ID, false);
+        receiverHub.setSupportsInterface(OTHER_INTERFACE_ID, false);
 
-        assertFalse(receiverHub.supportsInterface(ERC165_INTERFACE_ID));
+        assertFalse(receiverHub.supportsInterface(OTHER_INTERFACE_ID));
     }
 
     function testSetSupportsInterfaceNotOwner() public {
         vm.prank(bob);
         vm.expectRevert("UNAUTHORIZED");
-        receiverHub.setSupportsInterface(ERC165_INTERFACE_ID, true);
+        receiverHub.setSupportsInterface(OTHER_INTERFACE_ID, true);
 
-        assertFalse(receiverHub.supportsInterface(ERC165_INTERFACE_ID));
+        assertFalse(receiverHub.supportsInterface(OTHER_INTERFACE_ID));
     }
 
     function testSupportsInterfaceDefault() public view {
-        assertFalse(receiverHub.supportsInterface(ERC165_INTERFACE_ID));
+        assertTrue(receiverHub.supportsInterface(ERC165_INTERFACE_ID));
+        assertFalse(receiverHub.supportsInterface(OTHER_INTERFACE_ID));
         assertFalse(receiverHub.supportsInterface(ZERO_SELECTOR));
-        assertFalse(receiverHub.supportsInterface(0xffffffff));
+        assertFalse(receiverHub.supportsInterface(UNSUPPORTED_INTERFACE_ID));
     }
 
     function testFallback() public {
@@ -374,7 +379,7 @@ contract ReceiverHubTest is Test {
 
         assertEq(receiverHub.owner(), admin);
         assertEq(receiverHub.decoders(OWNER_SELECTOR), address(decoder));
-        assertFalse(receiverHub.supportsInterface(ERC165_INTERFACE_ID));
+        assertFalse(receiverHub.supportsInterface(OTHER_INTERFACE_ID));
 
         vm.prank(admin);
         receiverHub.setDecoder(OTHER_SELECTOR, otherDecoder);
@@ -382,9 +387,9 @@ contract ReceiverHubTest is Test {
         assertEq(receiverHub.decoders(OTHER_SELECTOR), otherDecoder);
 
         vm.prank(admin);
-        receiverHub.setSupportsInterface(ERC165_INTERFACE_ID, true);
+        receiverHub.setSupportsInterface(OTHER_INTERFACE_ID, true);
 
-        assertTrue(receiverHub.supportsInterface(ERC165_INTERFACE_ID));
+        assertTrue(receiverHub.supportsInterface(OTHER_INTERFACE_ID));
 
         assertEq(decoder.decodeCount(), 0);
         assertEq(target.callCount(), 0);

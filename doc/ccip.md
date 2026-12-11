@@ -68,8 +68,8 @@ CCIP calls `ccipReceive` on its receiver, so the message arrives with an intrins
 module defines no `ccipCall()` wrapper.
 
 The `OffRamp` only calls a receiver that declares, through ERC-165, that it accepts CCIP messages.
-Before any message is sent, the `ReceiverHub` needs `setSupportsInterface(id, true)` for both
-`0x01ffc9a7` (ERC-165) and `0x85572ffb` (`IAny2EVMMessageReceiver`).
+The `ReceiverHub` declares `0x01ffc9a7` (ERC-165) from its constructor. Before any message is sent,
+it needs `setSupportsInterface(0x85572ffb, true)` for `IAny2EVMMessageReceiver`.
 
 > Note: Without both, the `OffRamp` marks the message successful without calling the `ReceiverHub`.
 > The message can never be retried, and the action has to be sent again from L1.

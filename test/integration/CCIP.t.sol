@@ -181,8 +181,8 @@ abstract contract CCIPIntegrationTest is Test {
         receiverHub.setDecoder(IAny2EVMMessageReceiver.ccipReceive.selector, address(decoder));
 
         // The OffRamp calls a receiver only if it declares, by ERC-165, that it takes CCIP
-        // messages, see `testRelayWithoutReceiverInterfaceIsLost`.
-        receiverHub.setSupportsInterface(ERC165_INTERFACE_ID, true);
+        // messages, see `testRelayWithoutReceiverInterfaceIsLost`. The hub declares ERC-165 itself
+        // from its constructor, so we declare only the receiver interface.
         receiverHub.setSupportsInterface(RECEIVER_INTERFACE_ID, true);
         vm.stopPrank();
 
@@ -1450,7 +1450,6 @@ contract CCIPMultichainTest is Test {
     ICCIPOffRamp.MessageExecutionState internal constant FAILURE =
     ICCIPOffRamp.MessageExecutionState.FAILURE;
 
-    bytes4 internal constant ERC165_INTERFACE_ID = 0x01ffc9a7;
     bytes4 internal constant GENERIC_EXTRA_ARGS_V2 = 0x181dcf10;
     uint32 internal constant GAS_LIMIT = 2_000_000;
 
@@ -1495,7 +1494,6 @@ contract CCIPMultichainTest is Test {
             CCIPDecoder decoder =
                 new CCIPDecoder(address(senderHub), address(receiverHub), remotes[i].router);
             receiverHub.setDecoder(IAny2EVMMessageReceiver.ccipReceive.selector, address(decoder));
-            receiverHub.setSupportsInterface(ERC165_INTERFACE_ID, true);
             receiverHub.setSupportsInterface(type(IAny2EVMMessageReceiver).interfaceId, true);
             vm.stopPrank();
 

@@ -16,6 +16,12 @@ contract ReceiverHub is Owned(msg.sender), IReceiverHub {
     /// @inheritdoc IReceiverHub
     mapping(bytes4 interfaceId => bool) public supportsInterface;
 
+    constructor() {
+        // Declare ERC-165. Bridges that ask the receiver through ERC-165, such as CCIP, skip a
+        // receiver that does not declare it.
+        setSupportsInterface(IReceiverHub.supportsInterface.selector, true);
+    }
+
     /// @inheritdoc IReceiverHub
     function setDecoder(bytes4 selector, address decoder) public onlyOwner {
         decoders[selector] = decoder;
