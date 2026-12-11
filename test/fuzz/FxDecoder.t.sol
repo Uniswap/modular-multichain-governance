@@ -6,6 +6,7 @@ import {IFxMessageProcessor} from "src/interfaces/bridges/IFxMessageProcessor.so
 import {IDecoder} from "src/interfaces/modules/IDecoder.sol";
 import {FxDecoder} from "src/modules/fx/FxDecoder.sol";
 import {Call} from "src/types/Call.sol";
+import {MultichainMessage} from "src/types/MultichainMessage.sol";
 
 contract FxDecoderFuzzTest is Test {
     address internal senderHub = vm.addr(100);
@@ -38,8 +39,10 @@ contract FxDecoderFuzzTest is Test {
             calls[i] = Call({target: vm.addr(i + 1), value: i, data: abi.encode(i)});
         }
 
+        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
+
         bytes memory payload = abi.encodeCall(
-            IFxMessageProcessor.processMessageFromRoot, (stateId, rootSender, abi.encode(calls))
+            IFxMessageProcessor.processMessageFromRoot, (stateId, rootSender, multichainMessage)
         );
 
         address notReceiverHub = address(uint160(receiverHub) ^ 1);
@@ -59,15 +62,25 @@ contract FxDecoderFuzzTest is Test {
             decoder.decode(caller, payload);
         } else {
             vm.prank(receiverHub);
-            Call[] memory decoded = decoder.decode(caller, payload);
+            bytes memory decoded = decoder.decode(caller, payload);
 
-            assertEq(decoded.length, callCount);
-            for (uint256 i; i < callCount; i++) {
-                assertEq(decoded[i].target, calls[i].target);
-                assertEq(decoded[i].value, calls[i].value);
-                assertEq(decoded[i].data, calls[i].data);
-            }
+            assertEq(decoded, multichainMessage);
         }
+    }
+
+    function testFuzzDecodeArbitraryMessage(uint256 stateId, bytes memory multichainMessage)
+        public
+    {
+        FxDecoder decoder = new FxDecoder(senderHub, fixedReceiverHub, fxChild);
+
+        bytes memory payload = abi.encodeCall(
+            IFxMessageProcessor.processMessageFromRoot, (stateId, senderHub, multichainMessage)
+        );
+
+        vm.prank(fixedReceiverHub);
+        bytes memory decoded = decoder.decode(fxChild, payload);
+
+        assertEq(decoded, multichainMessage);
     }
 
     function testFuzzDecodeShortCalldata(bytes calldata data) public {

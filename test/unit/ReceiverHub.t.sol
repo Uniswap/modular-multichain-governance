@@ -7,6 +7,7 @@ import {ReceiverHub} from "src/ReceiverHub.sol";
 import {IReceiverHub} from "src/interfaces/IReceiverHub.sol";
 import {IDecoder} from "src/interfaces/modules/IDecoder.sol";
 import {Call} from "src/types/Call.sol";
+import {MultichainMessage} from "src/types/MultichainMessage.sol";
 import {MockDecoder} from "test/mocks/MockDecoder.sol";
 import {MockTarget} from "test/mocks/MockTarget.sol";
 
@@ -37,6 +38,7 @@ contract ReceiverHubTest is Test {
     bytes internal constant ZERO_CALLDATA = hex"00000000";
 
     bytes internal constant CALL_DATA = hex"c0ffee";
+    bytes internal constant MALFORMED_MESSAGE = hex"deadbeef";
     bytes internal constant FIRST_DATA = hex"01";
     bytes internal constant SECOND_DATA = hex"02";
     bytes internal constant THIRD_DATA = hex"03";
@@ -414,6 +416,81 @@ contract ReceiverHubTest is Test {
         receiverHub.setDecoder(DECODER_SELECTOR, decoderEoa);
 
         assertEq(decoderEoa.code.length, 0);
+
+        vm.prank(relayer);
+        (bool success, bytes memory returnData) = address(receiverHub).call(DISPATCH_CALLDATA);
+
+        assertFalse(success);
+        assertEq(returnData.length, 0);
+    }
+
+    function testFallbackMalformedMessage() public {
+        vm.prank(admin);
+        receiverHub.setDecoder(DECODER_SELECTOR, address(decoder));
+
+        decoder.setReturnMultichainMessage(MALFORMED_MESSAGE);
+
+        vm.prank(relayer);
+        (bool success, bytes memory returnData) = address(receiverHub).call(DISPATCH_CALLDATA);
+
+        assertFalse(success);
+        assertEq(returnData.length, 0);
+    }
+
+    function testFallbackEmptyMessage() public {
+        vm.prank(admin);
+        receiverHub.setDecoder(DECODER_SELECTOR, address(decoder));
+
+        decoder.setReturnMultichainMessage("");
+
+        vm.prank(relayer);
+        (bool success, bytes memory returnData) = address(receiverHub).call(DISPATCH_CALLDATA);
+
+        assertFalse(success);
+        assertEq(returnData.length, 0);
+    }
+
+    function testFallbackTruncatedMessage() public {
+        vm.prank(admin);
+        receiverHub.setDecoder(DECODER_SELECTOR, address(decoder));
+
+        Call[] memory calls = new Call[](1);
+        calls[0] = Call({target: address(target), value: 0, data: CALL_DATA});
+        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
+        assembly {
+            mstore(multichainMessage, sub(mload(multichainMessage), 32))
+        }
+        decoder.setReturnMultichainMessage(multichainMessage);
+
+        vm.prank(relayer);
+        (bool success, bytes memory returnData) = address(receiverHub).call(DISPATCH_CALLDATA);
+
+        assertFalse(success);
+        assertEq(returnData.length, 0);
+    }
+
+    function testFallbackDecoderReturnsNoData() public {
+        vm.prank(admin);
+        receiverHub.setDecoder(DECODER_SELECTOR, address(decoder));
+
+        vm.mockCall(address(decoder), abi.encodeWithSelector(IDecoder.decode.selector), "");
+
+        vm.prank(relayer);
+        (bool success, bytes memory returnData) = address(receiverHub).call(DISPATCH_CALLDATA);
+
+        assertFalse(success);
+        assertEq(returnData.length, 0);
+    }
+
+    function testFallbackDecoderReturnsInvalidData() public {
+        vm.prank(admin);
+        receiverHub.setDecoder(DECODER_SELECTOR, address(decoder));
+
+        vm.mockCall(
+            address(decoder),
+            abi.encodeWithSelector(IDecoder.decode.selector),
+            abi.encode(type(uint256).max)
+        );
 
         vm.prank(relayer);
         (bool success, bytes memory returnData) = address(receiverHub).call(DISPATCH_CALLDATA);

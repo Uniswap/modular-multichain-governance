@@ -6,6 +6,7 @@ import {ISenderHub} from "src/interfaces/ISenderHub.sol";
 import {IEncoder} from "src/interfaces/modules/IEncoder.sol";
 import {Call} from "src/types/Call.sol";
 import {MultichainAction} from "src/types/MultichainAction.sol";
+import {MultichainMessage} from "src/types/MultichainMessage.sol";
 
 /// @title Sender Hub.
 /// @notice Receives an array of MultichainAction's from governance, dispatches encoders, and sends
@@ -45,15 +46,24 @@ contract SenderHub is Owned(msg.sender), ISenderHub {
             address encoder = encoders[chainId];
             require(encoder != address(0x00), EncoderNotSet(chainId));
 
-            Call[] memory bridgeCalls = IEncoder(encoder).encode(receiverHubs[chainId], actions[i]);
+            // Encode the message and sum its call values once, so encoders never read the calls.
+            Call[] calldata calls = actions[i].calls;
+            uint256 value = 0; // avoid uninitialized-local lint warning
+            for (uint256 j; j < calls.length; j++) {
+                value += calls[j].value;
+            }
+            bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
+
+            Call[] memory bridgeCalls =
+                IEncoder(encoder).encode(chainId, receiverHubs[chainId], value, multichainMessage);
 
             // The array may hold more than one bridge call if the encoder is a composite encoder.
             for (uint256 j; j < bridgeCalls.length; j++) {
                 address bridge = bridgeCalls[j].target;
-                uint256 value = bridgeCalls[j].value;
+                uint256 bridgeValue = bridgeCalls[j].value;
                 bytes memory data = bridgeCalls[j].data;
 
-                (bool success, bytes memory returnedData) = bridge.call{value: value}(data);
+                (bool success, bytes memory returnedData) = bridge.call{value: bridgeValue}(data);
 
                 require(success, CallFail(bridge, returnedData));
 

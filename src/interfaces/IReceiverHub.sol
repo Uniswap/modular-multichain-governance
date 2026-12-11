@@ -26,7 +26,7 @@ interface IReceiverHub {
     /// @dev The `caller` MAY NOT be a bridge. The `selector` is what dispatches the `decoder`.
     /// @param caller Caller, which may be a bridge contract or a relayer account.
     /// @param selector Calldata selector.
-    /// @param decoder Decoder module used to decode the calls.
+    /// @param decoder Decoder module used to decode the message.
     event CallsReceived(address indexed caller, bytes4 indexed selector, address indexed decoder);
 
     /// @notice Maps selectors to decoder modules.

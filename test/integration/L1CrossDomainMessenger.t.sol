@@ -20,6 +20,7 @@ import {
 } from "src/modules/optimism-messenger/L1CrossDomainMessengerEncoder.sol";
 import {Call} from "src/types/Call.sol";
 import {MultichainAction} from "src/types/MultichainAction.sol";
+import {MultichainMessage} from "src/types/MultichainMessage.sol";
 import {MockTarget} from "test/mocks/MockTarget.sol";
 import {IOptimismCrossDomainMessenger} from "test/utils/IOptimismCrossDomainMessenger.sol";
 import {IOptimismPortal2} from "test/utils/IOptimismPortal2.sol";
@@ -83,6 +84,7 @@ abstract contract L1CrossDomainMessengerIntegrationTest is Test {
     address internal remoteAdmin = makeAddr("remoteAdmin");
     address internal bob = makeAddr("bob");
     address internal protocolFeeController = makeAddr("protocolFeeController");
+    address internal recipient = makeAddr("recipient");
 
     address internal aliasedL1Messenger;
     address internal aliasedSenderHub;
@@ -94,6 +96,9 @@ abstract contract L1CrossDomainMessengerIntegrationTest is Test {
     uint32 internal constant MAX_RESOURCE_LIMIT = 20_000_000;
 
     uint256 internal constant MAX_DEPOSIT_DATA_LENGTH = 120_000;
+
+    // Most call data one call can carry, a multiple of 32 bytes, as `doc/op-stack.md` derives.
+    uint256 internal constant MAX_CALL_DATA_LENGTH = 119_392;
 
     // Calls in the action that runs out of the gas a message without a minimum gas limit gets.
     uint256 internal constant HEAVY_CALL_COUNT = 8;
@@ -170,8 +175,10 @@ abstract contract L1CrossDomainMessengerIntegrationTest is Test {
         MultichainAction[] memory actions = new MultichainAction[](1);
         actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: calls});
 
-        bytes memory message =
-            abi.encodeCall(ICrossDomainMessengerCalls.crossDomainMessengerCall, (calls));
+        bytes memory message = abi.encodeCall(
+            ICrossDomainMessengerCalls.crossDomainMessengerCall,
+            (abi.encode(MultichainMessage({calls: calls})))
+        );
 
         IOptimismCrossDomainMessenger l1Messenger = IOptimismCrossDomainMessenger(L1_MESSENGER);
 
@@ -367,7 +374,10 @@ abstract contract L1CrossDomainMessengerIntegrationTest is Test {
                 ICrossDomainMessenger.sendMessage,
                 (
                     address(receiverHub),
-                    abi.encodeCall(ICrossDomainMessengerCalls.crossDomainMessengerCall, (calls)),
+                    abi.encodeCall(
+                        ICrossDomainMessengerCalls.crossDomainMessengerCall,
+                        (abi.encode(MultichainMessage({calls: calls})))
+                    ),
                     MIN_GAS_LIMIT
                 )
             ),
@@ -400,7 +410,10 @@ abstract contract L1CrossDomainMessengerIntegrationTest is Test {
                 IDecoder.decode,
                 (
                     L2_MESSENGER,
-                    abi.encodeCall(ICrossDomainMessengerCalls.crossDomainMessengerCall, (calls))
+                    abi.encodeCall(
+                        ICrossDomainMessengerCalls.crossDomainMessengerCall,
+                        (abi.encode(MultichainMessage({calls: calls})))
+                    )
                 )
             ),
             2
@@ -436,7 +449,10 @@ abstract contract L1CrossDomainMessengerIntegrationTest is Test {
         ICrossDomainMessenger(L1_MESSENGER)
             .sendMessage(
                 address(receiverHub),
-                abi.encodeCall(ICrossDomainMessengerCalls.crossDomainMessengerCall, (calls)),
+                abi.encodeCall(
+                    ICrossDomainMessengerCalls.crossDomainMessengerCall,
+                    (abi.encode(MultichainMessage({calls: calls})))
+                ),
                 MIN_GAS_LIMIT
             );
 
@@ -464,8 +480,10 @@ abstract contract L1CrossDomainMessengerIntegrationTest is Test {
         Call[] memory calls = new Call[](1);
         calls[0] = Call({target: address(target), value: 0, data: CALL_DATA});
 
-        bytes memory message =
-            abi.encodeCall(ICrossDomainMessengerCalls.crossDomainMessengerCall, (calls));
+        bytes memory message = abi.encodeCall(
+            ICrossDomainMessengerCalls.crossDomainMessengerCall,
+            (abi.encode(MultichainMessage({calls: calls})))
+        );
 
         // The alias of the Sender Hub is the caller of a deposit it makes on the portal directly,
         // which this decoder does not accept.
@@ -649,16 +667,79 @@ abstract contract L1CrossDomainMessengerIntegrationTest is Test {
         senderHub.sendMultichainActions(actions);
     }
 
+    function testSendCalldataAtMaximum() public {
+        vm.selectFork(l2Fork);
+
+        // An account without code takes any call for next to no gas.
+        assertEq(recipient.code.length, 0);
+
+        vm.selectFork(l1Fork);
+
+        vm.prank(admin);
+        encoder.setMinGasLimit(LARGE_MIN_GAS_LIMIT);
+
+        Call[] memory calls = new Call[](1);
+        calls[0] = Call({target: recipient, value: 0, data: new bytes(MAX_CALL_DATA_LENGTH)});
+
+        MultichainAction[] memory actions = new MultichainAction[](1);
+        actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: calls});
+
+        vm.recordLogs();
+
+        vm.prank(admin);
+        senderHub.sendMultichainActions(actions);
+
+        OpStackRelayer.Deposit[] memory deposits =
+            OpStackRelayer.deposits(vm.getRecordedLogs(), PORTAL);
+
+        // Another word of call data would not fit.
+        assertEq(deposits.length, 1);
+        assertLe(deposits[0].data.length, MAX_DEPOSIT_DATA_LENGTH);
+        assertGt(deposits[0].data.length + 32, MAX_DEPOSIT_DATA_LENGTH);
+
+        vm.selectFork(l2Fork);
+
+        bytes32 messageHash = keccak256(deposits[0].data);
+
+        vm.expectCall(recipient, 0, calls[0].data, 1);
+
+        (bool success,) = OpStackRelayer.relay(deposits[0]);
+
+        // Decoding the largest message and passing it on fits the encoder's minimum gas limit.
+        assertTrue(success);
+        assertTrue(L2.successfulMessages(messageHash));
+        assertFalse(L2.failedMessages(messageHash));
+    }
+
     function testSendCalldataTooLarge() public {
         vm.prank(admin);
         encoder.setMinGasLimit(LARGE_MIN_GAS_LIMIT);
 
         Call[] memory calls = new Call[](1);
-        calls[0] =
-            Call({target: address(target), value: 0, data: new bytes(MAX_DEPOSIT_DATA_LENGTH)});
+        calls[0] = Call({target: recipient, value: 0, data: new bytes(MAX_CALL_DATA_LENGTH + 1)});
 
         MultichainAction[] memory actions = new MultichainAction[](1);
         actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: calls});
+
+        IOptimismCrossDomainMessenger l1Messenger = IOptimismCrossDomainMessenger(L1_MESSENGER);
+
+        bytes memory relayMessage = abi.encodeCall(
+            IOptimismCrossDomainMessenger.relayMessage,
+            (
+                l1Messenger.messageNonce(),
+                address(senderHub),
+                address(receiverHub),
+                0,
+                LARGE_MIN_GAS_LIMIT,
+                abi.encodeCall(
+                    ICrossDomainMessengerCalls.crossDomainMessengerCall,
+                    (abi.encode(MultichainMessage({calls: calls})))
+                )
+            )
+        );
+
+        // One more byte of call data pads to another word, which takes the deposit over the limit.
+        assertGt(relayMessage.length, MAX_DEPOSIT_DATA_LENGTH);
 
         vm.prank(admin);
         vm.expectRevert(

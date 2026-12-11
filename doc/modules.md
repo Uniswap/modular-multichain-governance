@@ -21,28 +21,29 @@ struct Call {
     bytes data;
 }
 
-struct MultichainAction {
-    uint256 chainId;
+struct MultichainMessage {
     Call[] calls;
 }
 
 interface IEncoder {
-    function encode(address receiverHub, MultichainAction calldata multichainAction)
+    function encode(uint256 chainId, address receiverHub, uint256 value, bytes calldata multichainMessage)
         external
         returns (Call[] memory);
 }
 
 interface IDecoder {
-    function decode(address caller, bytes calldata data) external returns (Call[] memory);
+    function decode(address caller, bytes calldata data)
+        external
+        returns (bytes memory multichainMessage);
 }
 ```
 
 |           | `encode`                                           | `decode`                                         |
 | --------- | -------------------------------------------------- | ------------------------------------------------ |
 | Called by | `SenderHub`, once per action                       | `ReceiverHub`, once per message                  |
-| Takes     | The chain's `ReceiverHub` and the action           | The `ReceiverHub`'s caller and its full calldata |
-| Returns   | Calls to the bridge, with the Ether each one needs | The calls governance sent                        |
-| Reverts   | When the bridge cannot carry the action            | When the message is not from the `SenderHub`     |
+| Takes     | The chain ID, its `ReceiverHub`, the calls' total value and the encoded message | The `ReceiverHub`'s caller and its full calldata |
+| Returns   | Calls to the bridge, with the Ether each one needs                              | The encoded message the `SenderHub` sent         |
+| Reverts   | When the bridge cannot carry the message                                        | When the message is not from the `SenderHub`     |
 
 Both interfaces also declare the errors every module shares. Errors only one bridge needs are in
 that module's own `CCIPError`, `WormholeError` or `FxError`.

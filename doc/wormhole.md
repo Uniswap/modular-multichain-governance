@@ -22,7 +22,7 @@ those chains has its own `WormholeDecoder`. Both are in `src/modules/wormhole/`.
 | Field              | Value                                                                  |
 | ------------------ | ---------------------------------------------------------------------- |
 | `nonce`            | `0`, not used                                                          |
-| `payload`          | `abi.encode(multichainAction.chainId, multichainAction.calls)`         |
+| `payload`          | `abi.encode(chainId, multichainMessage)`                               |
 | `consistencyLevel` | `1`, which asks the guardians to wait for the block to finalize on L1  |
 
 **In transit.** The core logs the message with a sequence number it counts per emitter. The
@@ -33,9 +33,9 @@ Anyone can submit it by calling `wormholeCall(encodedMessage)` on the `ReceiverH
 
 **Receiving.** The `ReceiverHub` has no `wormholeCall` function. Its fallback passes the call to the
 decoder registered under the `wormholeCall` selector, `0x310e5baa`. The `WormholeDecoder` runs the
-checks below in order, marks the message's hash as consumed, then returns the calls decoded from
-the payload. The `ReceiverHub` makes each call in order, and the whole transaction reverts with
-`CallFail` if one fails.
+checks below in order, marks the message's hash as consumed, then returns the message decoded from
+the payload. The `ReceiverHub` decodes it and makes each call in order, and the whole transaction
+reverts with `CallFail` if one fails.
 
 | Check                                          | Error                                 |
 | ---------------------------------------------- | ------------------------------------- |
@@ -53,18 +53,18 @@ the payload. The `ReceiverHub` makes each call in order, and the whole transacti
 How Wormhole handles each item in [Bridge Details](./bridge-details.md), and what the module does
 about it. The sections below add only what the table cannot hold.
 
-| Topic              | Wormhole                                  | Module                                            |
-| ------------------ | ----------------------------------------- | ------------------------------------------------- |
-| Encoding Mechanism | `publishMessage` in, signed bytes out     | Encoder wraps the calls, `wormholeCall` selector  |
-| Size limits        | None                                      | No check                                          |
-| Authentication     | Anyone relays, guardians sign the message | Decoder verifies it, checks chain and emitter     |
-| Routing            | A message names no target                 | Chain ID in the payload, checked by the decoder   |
-| Fees               | `messageFee` in Ether, paid on L1 send    | Encoder reads it and sets it as the call value    |
-| Value              | Not carried                               | Encoder reverts with `InvalidCallValue`           |
-| Sequencing         | Sequence per emitter, not enforced        | Not enforced                                      |
-| Replay Protection  | None                                      | Decoder consumes each message hash                |
-| Expiry             | Never                                     | Decoder rejects a message after 14 days           |
-| Retries            | None, a failed relay reverts              | Relay again, the hash is consumed only on success |
+| Topic              | Wormhole                                  | Module                                             |
+| ------------------ | ----------------------------------------- | -------------------------------------------------- |
+| Encoding Mechanism | `publishMessage` in, signed bytes out     | Encoder wraps the message, `wormholeCall` selector |
+| Size limits        | None                                      | No check                                           |
+| Authentication     | Anyone relays, guardians sign the message | Decoder verifies it, checks chain and emitter      |
+| Routing            | A message names no target                 | Chain ID in the payload, checked by the decoder    |
+| Fees               | `messageFee` in Ether, paid on L1 send    | Encoder reads it and sets it as the call value     |
+| Value              | Not carried                               | Encoder reverts with `InvalidCallValue`            |
+| Sequencing         | Sequence per emitter, not enforced        | Not enforced                                       |
+| Replay Protection  | None                                      | Decoder consumes each message hash                 |
+| Expiry             | Never                                     | Decoder rejects a message after 14 days            |
+| Retries            | None, a failed relay reverts              | Relay again, the hash is consumed only on success  |
 
 ### Encoding Mechanism
 
@@ -84,12 +84,12 @@ The decoder does not parse the Verifiable Message. It passes the bytes to the co
 on L1 for the send and on the target chain for the relay, where the relayer pays for these bytes
 around the payload:
 
-| Part                                                                | Bytes |
-| ------------------------------------------------------------------- | ----: |
-| Header (a version, a guardian set index and a signature count)      |   `6` |
-| Signatures (thirteen, 66 bytes each)                                | `858` |
-| Body before the payload                                             |  `51` |
-| ABI encoding of the chain ID and a single call, before its calldata | `256` |
+| Part                                                                                    | Bytes |
+| --------------------------------------------------------------------------------------- | ----: |
+| Header (a version, a guardian set index and a signature count)                          |   `6` |
+| Signatures (thirteen, 66 bytes each)                                                    | `858` |
+| Body before the payload                                                                 |  `51` |
+| ABI encoding of the chain ID and a `MultichainMessage` of one call, before its calldata | `352` |
 
 ### Authentication
 

@@ -6,6 +6,7 @@ import {SenderHub} from "src/SenderHub.sol";
 import {ISenderHub} from "src/interfaces/ISenderHub.sol";
 import {Call} from "src/types/Call.sol";
 import {MultichainAction} from "src/types/MultichainAction.sol";
+import {MultichainMessage} from "src/types/MultichainMessage.sol";
 import {MockEncoder} from "test/mocks/MockEncoder.sol";
 import {MockTarget} from "test/mocks/MockTarget.sol";
 
@@ -184,6 +185,76 @@ contract SenderHubFuzzTest is Test {
         assertEq(address(bridge).balance, totalForwarded);
         assertEq(address(senderHub).balance, msgValue - totalForwarded);
         assertEq(totalForwarded, msgValue - address(senderHub).balance);
+    }
+
+    function testFuzzSendMultichainActionsEncodesMessage(
+        uint256 chainId,
+        uint256 callCount,
+        bytes calldata data
+    ) public {
+        callCount = bound(callCount, 0, 8);
+
+        vm.prank(admin);
+        SenderHub senderHub = new SenderHub();
+
+        MockEncoder encoder = new MockEncoder();
+
+        vm.prank(admin);
+        senderHub.setEncoder(chainId, address(encoder));
+
+        vm.prank(admin);
+        senderHub.setReceiverHub(chainId, fixedReceiverHub);
+
+        MultichainAction[] memory actions = new MultichainAction[](1);
+        actions[0].chainId = chainId;
+        actions[0].calls = new Call[](callCount);
+        for (uint256 i; i < callCount; i++) {
+            actions[0].calls[i] =
+                Call({target: vm.addr(i + 1), value: 0, data: abi.encodePacked(data, i)});
+        }
+
+        vm.prank(admin);
+        senderHub.sendMultichainActions(actions);
+
+        assertEq(encoder.lastChainId(), chainId);
+        assertEq(encoder.lastReceiverHub(), fixedReceiverHub);
+        assertEq(
+            encoder.lastMultichainMessage(),
+            abi.encode(MultichainMessage({calls: actions[0].calls}))
+        );
+    }
+
+    function testFuzzSendMultichainActionsSumsCallValues(
+        uint256 callCount,
+        uint256[8] calldata callValues
+    ) public {
+        callCount = bound(callCount, 0, 8);
+
+        vm.prank(admin);
+        SenderHub senderHub = new SenderHub();
+
+        MockEncoder encoder = new MockEncoder();
+
+        vm.prank(admin);
+        senderHub.setEncoder(CHAIN_ID, address(encoder));
+
+        vm.prank(admin);
+        senderHub.setReceiverHub(CHAIN_ID, fixedReceiverHub);
+
+        MultichainAction[] memory actions = new MultichainAction[](1);
+        actions[0].chainId = CHAIN_ID;
+        actions[0].calls = new Call[](callCount);
+        uint256 totalValue;
+        for (uint256 i; i < callCount; i++) {
+            uint256 callValue = bound(callValues[i], 0, 1_000_000 ether);
+            totalValue += callValue;
+            actions[0].calls[i] = Call({target: vm.addr(i + 1), value: callValue, data: ""});
+        }
+
+        vm.prank(admin);
+        senderHub.sendMultichainActions(actions);
+
+        assertEq(encoder.lastValue(), totalValue);
     }
 
     function testFuzzWithdraw(

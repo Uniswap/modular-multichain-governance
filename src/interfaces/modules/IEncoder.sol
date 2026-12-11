@@ -2,7 +2,6 @@
 pragma solidity ^0.8.37;
 
 import {Call} from "src/types/Call.sol";
-import {MultichainAction} from "src/types/MultichainAction.sol";
 
 interface IEncoder {
     /// @notice Thrown when a receiver hub required by the module is not set.
@@ -16,13 +15,18 @@ interface IEncoder {
     /// @dev This handles the case where a bridge address is not set on an encoder.
     error BridgeNotSet();
 
-    /// @notice Encodes a multi-chain action into bridge calls for SenderHub to make.
+    /// @notice Encodes a multichain message into bridge calls for SenderHub to make.
     /// @dev This ensures the sender of every message is always SenderHub, rather than the modules.
-    /// @param receiverHub Receiver Hub on the action's target chain, as configured on SenderHub.
+    /// @param chainId Chain the message targets.
+    /// @param receiverHub Receiver Hub on the target chain, as configured on SenderHub.
     ///        Modules that do not address a receiver may ignore it.
-    /// @param multichainAction The action to dispatch.
+    /// @param value Sum of the values of the calls in the message.
+    /// @param multichainMessage Encoded `MultichainMessage`, which the module carries unchanged.
     /// @return Bridge call(s) for SenderHub to make.
-    function encode(address receiverHub, MultichainAction calldata multichainAction)
-        external
-        returns (Call[] memory);
+    function encode(
+        uint256 chainId,
+        address receiverHub,
+        uint256 value,
+        bytes calldata multichainMessage
+    ) external returns (Call[] memory);
 }

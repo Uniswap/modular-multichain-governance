@@ -15,6 +15,7 @@ import {WormholeEncoder} from "src/modules/wormhole/WormholeEncoder.sol";
 import {WormholeError} from "src/modules/wormhole/WormholeError.sol";
 import {Call} from "src/types/Call.sol";
 import {MultichainAction} from "src/types/MultichainAction.sol";
+import {MultichainMessage} from "src/types/MultichainMessage.sol";
 import {MockTarget} from "test/mocks/MockTarget.sol";
 import {IPoolManager} from "test/utils/IPoolManager.sol";
 import {IWormholeCore} from "test/utils/IWormholeCore.sol";
@@ -151,7 +152,8 @@ abstract contract WormholeIntegrationTest is Test {
         MultichainAction[] memory actions = new MultichainAction[](1);
         actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: calls});
 
-        bytes memory payload = abi.encode(L2_CHAIN_ID, calls);
+        bytes memory payload =
+            abi.encode(L2_CHAIN_ID, abi.encode(MultichainMessage({calls: calls})));
         uint64 sequence = IWormholeCore(MAINNET_WORMHOLE).nextSequence(address(senderHub));
 
         assertEq(IWormhole(MAINNET_WORMHOLE).messageFee(), 0);
@@ -635,7 +637,12 @@ abstract contract WormholeIntegrationTest is Test {
         impostor.setReenter(
             MAINNET_WORMHOLE,
             abi.encodeCall(
-                IWormhole.publishMessage, (0, abi.encode(L2_CHAIN_ID, calls), CONSISTENCY_LEVEL)
+                IWormhole.publishMessage,
+                (
+                    0,
+                    abi.encode(L2_CHAIN_ID, abi.encode(MultichainMessage({calls: calls}))),
+                    CONSISTENCY_LEVEL
+                )
             ),
             0
         );
@@ -651,7 +658,10 @@ abstract contract WormholeIntegrationTest is Test {
 
         assertEq(messages.length, 1);
         assertEq(messages[0].emitterAddress, bytes32(uint256(uint160(address(impostor)))));
-        assertEq(messages[0].payload, abi.encode(L2_CHAIN_ID, calls));
+        assertEq(
+            messages[0].payload,
+            abi.encode(L2_CHAIN_ID, abi.encode(MultichainMessage({calls: calls})))
+        );
 
         vm.selectFork(l2Fork);
 
@@ -679,7 +689,11 @@ abstract contract WormholeIntegrationTest is Test {
 
         vm.prank(bob, bob);
         IWormhole(MAINNET_WORMHOLE)
-            .publishMessage(0, abi.encode(L2_CHAIN_ID, calls), CONSISTENCY_LEVEL);
+            .publishMessage(
+                0,
+                abi.encode(L2_CHAIN_ID, abi.encode(MultichainMessage({calls: calls}))),
+                CONSISTENCY_LEVEL
+            );
 
         WormholeRelayer.Message[] memory messages =
             WormholeRelayer.messages(vm.getRecordedLogs(), MAINNET_WORMHOLE);
@@ -709,7 +723,12 @@ abstract contract WormholeIntegrationTest is Test {
         // An account at the Sender Hub's address on another chain, here the remote chain itself,
         // publishes what the Sender Hub would through that chain's core.
         vm.prank(address(senderHub));
-        IWormhole(L2_WORMHOLE).publishMessage(0, abi.encode(L2_CHAIN_ID, calls), CONSISTENCY_LEVEL);
+        IWormhole(L2_WORMHOLE)
+            .publishMessage(
+                0,
+                abi.encode(L2_CHAIN_ID, abi.encode(MultichainMessage({calls: calls}))),
+                CONSISTENCY_LEVEL
+            );
 
         WormholeRelayer.Message[] memory messages =
             WormholeRelayer.messages(vm.getRecordedLogs(), L2_WORMHOLE);
@@ -717,7 +736,10 @@ abstract contract WormholeIntegrationTest is Test {
         // Only the chain the guardians observed it on tells the message from the Sender Hub's.
         assertEq(messages.length, 1);
         assertEq(messages[0].emitterAddress, bytes32(uint256(uint160(address(senderHub)))));
-        assertEq(messages[0].payload, abi.encode(L2_CHAIN_ID, calls));
+        assertEq(
+            messages[0].payload,
+            abi.encode(L2_CHAIN_ID, abi.encode(MultichainMessage({calls: calls})))
+        );
         assertEq(messages[0].emitterChainId, L2_WORMHOLE_CHAIN_ID);
         assertNotEq(messages[0].emitterChainId, MAINNET_WORMHOLE_CHAIN_ID);
 
@@ -785,7 +807,7 @@ abstract contract WormholeIntegrationTest is Test {
             emitterAddress: bytes32(uint256(uint160(address(senderHub)))),
             sequence: IWormholeCore(MAINNET_WORMHOLE).nextSequence(address(senderHub)),
             consistencyLevel: CONSISTENCY_LEVEL,
-            payload: abi.encode(L2_CHAIN_ID, calls)
+            payload: abi.encode(L2_CHAIN_ID, abi.encode(MultichainMessage({calls: calls})))
         });
 
         vm.selectFork(l2Fork);
@@ -848,7 +870,7 @@ abstract contract WormholeIntegrationTest is Test {
             emitterAddress: messages[0].emitterAddress,
             sequence: messages[0].sequence,
             consistencyLevel: messages[0].consistencyLevel,
-            payload: abi.encode(L2_CHAIN_ID, forgedCalls)
+            payload: abi.encode(L2_CHAIN_ID, abi.encode(MultichainMessage({calls: forgedCalls})))
         });
 
         assertNotEq(WormholeRelayer.hash(forged), WormholeRelayer.hash(messages[0]));
@@ -1066,7 +1088,12 @@ contract WormholeMultichainTest is Test {
 
         for (uint256 i; i < 2; i++) {
             assertEq(messages[i].sequence, sequence + i);
-            assertEq(messages[i].payload, abi.encode(remotes[i].chainId, actions[i].calls));
+            assertEq(
+                messages[i].payload,
+                abi.encode(
+                    remotes[i].chainId, abi.encode(MultichainMessage({calls: actions[i].calls}))
+                )
+            );
 
             vm.selectFork(remotes[i].fork);
 

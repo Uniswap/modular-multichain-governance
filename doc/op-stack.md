@@ -25,9 +25,9 @@ ID has no messenger.
 | Argument      | Value                                                                |
 | ------------- | -------------------------------------------------------------------- |
 | `target`      | `receiverHub`                                                        |
-| `message`     | `abi.encodeCall(crossDomainMessengerCall, (multichainAction.calls))` |
+| `message`     | `abi.encodeCall(crossDomainMessengerCall, (multichainMessage))`      |
 | `minGasLimit` | The encoder's `minGasLimit`, set by its owner                        |
-| Call value    | The sum of the calls' values                                         |
+| Call value    | `value`, the sum of the calls' values                                |
 
 **In transit.** The `L1CrossDomainMessenger` gives the message a nonce and deposits a `relayMessage`
 call on the chain's `OptimismPortal2`, with a gas limit of `minGasLimit` plus the messenger's own
@@ -36,10 +36,10 @@ overhead. The chain runs the deposit as a transaction from the alias of the
 `message` and the Ether it carries.
 
 **Receiving.** The `ReceiverHub` has no `crossDomainMessengerCall` function. Its fallback passes
-the call to the decoder registered under the `crossDomainMessengerCall` selector, `0xdfdc5b02`. The
-`L1CrossDomainMessengerDecoder` runs the checks below in order, then returns
-`abi.decode(data[4:], (Call[]))`. The `ReceiverHub` makes each call in order, and the whole message
-reverts with `CallFail` if one fails.
+the call to the decoder registered under the `crossDomainMessengerCall` selector, `0xfaf91e17`. The
+`L1CrossDomainMessengerDecoder` runs the checks below in order, then returns the message,
+`abi.decode(data[4:], (bytes))`. The `ReceiverHub` decodes it and makes each call in order, and the
+whole message reverts with `CallFail` if one fails.
 
 | Check                                                        | Error                                 |
 | ------------------------------------------------------------ | ------------------------------------- |
@@ -69,8 +69,8 @@ does about it. The sections below add only what the table cannot hold.
 ### Encoding Mechanism
 
 The `L2CrossDomainMessenger` calls its target with `message` as is, so the message arrives with no
-intrinsic selector. The module defines `crossDomainMessengerCall(Call[])` in
-`ICrossDomainMessengerCalls`, and the encoder puts its selector in front of the calls.
+intrinsic selector. The module defines `crossDomainMessengerCall(bytes)` in
+`ICrossDomainMessengerCalls`, and the encoder puts its selector in front of the message.
 
 Before any message is sent, the `ReceiverHub` needs `setDecoder` for that selector.
 
@@ -81,14 +81,15 @@ Before any message is sent, the `ReceiverHub` needs `setDecoder` for that select
 
 The limit is the portal's, on the data of the deposit, which is the whole `relayMessage` call.
 
-| Part                                                           |     Bytes |
-| -------------------------------------------------------------- | --------: |
-| `relayMessage` selector and arguments, before `message`        |     `228` |
-| `crossDomainMessengerCall` selector, padded to a 32 byte word  |      `32` |
-| Left for `abi.encode(calls)`                                   | `119_712` |
-| ABI encoding of a single call, before its calldata             |     `224` |
-| Most calldata a single call can carry, padded to 32 byte words | `119_488` |
-| Total deposit data limit                                       | `120_000` |
+| Part                                                                   |     Bytes |
+| ---------------------------------------------------------------------- | --------: |
+| `relayMessage` selector and arguments, before `message`                |     `228` |
+| `crossDomainMessengerCall` selector, padded to a 32 byte word          |      `32` |
+| Offset and length of the `multichainMessage` argument                  |      `64` |
+| Left for the encoded `MultichainMessage`                               | `119_648` |
+| ABI encoding of a `MultichainMessage` of one call, before its calldata |     `256` |
+| Most calldata a single call can carry, padded to 32 byte words         | `119_392` |
+| Total deposit data limit                                               | `120_000` |
 
 Everything after the first `228` bytes is padded to 32 byte words, so the last `28` bytes under the
 limit cannot be used.

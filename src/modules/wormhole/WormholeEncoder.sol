@@ -4,7 +4,6 @@ pragma solidity ^0.8.37;
 import {IWormhole} from "src/interfaces/bridges/IWormhole.sol";
 import {IEncoder} from "src/interfaces/modules/IEncoder.sol";
 import {Call} from "src/types/Call.sol";
-import {MultichainAction} from "src/types/MultichainAction.sol";
 
 /// @title Wormhole Encoder
 /// @notice Encodes messages for the Wormhole bridge.
@@ -25,23 +24,23 @@ contract WormholeEncoder is IEncoder {
         WORMHOLE = wormhole;
     }
 
-    /// @notice Encodes a multichain action for the Wormhole core.
+    /// @notice Encodes a multichain message for the Wormhole core.
     /// @dev The local Wormhole core is the same for all remote networks.
-    /// @dev The payload contains the chain Id and the calls to make.
+    /// @dev The payload contains the chain Id and the message.
     /// @dev The receiver hub argument is ignored since a published Wormhole message is not addressed
     ///      to anyone.
-    /// @param multichainAction Action to send to the Receiver Hub on the remote chain.
+    /// @param chainId Chain the message targets.
+    /// @param value Sum of the values of the calls in the message. MUST be zero.
+    /// @param multichainMessage Encoded `MultichainMessage` for the remote Receiver Hub.
     /// @return Bridge call(s) for SenderHub to make.
-    function encode(address, MultichainAction calldata multichainAction)
+    function encode(uint256 chainId, address, uint256 value, bytes calldata multichainMessage)
         public
         view
         returns (Call[] memory)
     {
         uint256 messageFee = IWormhole(WORMHOLE).messageFee();
 
-        for (uint256 i; i < multichainAction.calls.length; i++) {
-            require(multichainAction.calls[i].value == 0, InvalidCallValue());
-        }
+        require(value == 0, InvalidCallValue());
 
         Call[] memory bridgeCalls = new Call[](1);
 
@@ -50,7 +49,7 @@ contract WormholeEncoder is IEncoder {
             value: messageFee,
             data: abi.encodeCall(
                 IWormhole.publishMessage,
-                (0, abi.encode(multichainAction.chainId, multichainAction.calls), CONSISTENCY_LEVEL)
+                (0, abi.encode(chainId, multichainMessage), CONSISTENCY_LEVEL)
             )
         });
 

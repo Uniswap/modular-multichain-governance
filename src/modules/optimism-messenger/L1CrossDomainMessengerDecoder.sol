@@ -6,7 +6,6 @@ import {IDecoder} from "src/interfaces/modules/IDecoder.sol";
 import {
     ICrossDomainMessengerCalls
 } from "src/modules/optimism-messenger/ICrossDomainMessengerCalls.sol";
-import {Call} from "src/types/Call.sol";
 
 /// @title OP Stack L1CrossDomainMessenger Decoder
 /// @notice Decodes messages on OP Stack chains sent through the L1CrossDomainMessenger.
@@ -34,8 +33,8 @@ contract L1CrossDomainMessengerDecoder is IDecoder {
     ///      L1CrossDomainMessenger as is.
     /// @param caller Account that called the Receiver Hub. MUST be the L2CrossDomainMessenger.
     /// @param data Encoded `crossDomainMessengerCall` function.
-    /// @return Decoded call array.
-    function decode(address caller, bytes calldata data) public view returns (Call[] memory) {
+    /// @return Encoded `MultichainMessage`, as SenderHub sent it.
+    function decode(address caller, bytes calldata data) public view returns (bytes memory) {
         require(msg.sender == RECEIVER_HUB, CallerNotReceiverHub());
         require(caller == L2_MESSENGER, InvalidReceiverHubCaller());
         require(
@@ -50,9 +49,6 @@ contract L1CrossDomainMessengerDecoder is IDecoder {
             InvalidSelector()
         );
 
-        bytes calldata encodedCalls = data[4:];
-        Call[] memory calls = abi.decode(encodedCalls, (Call[]));
-
-        return calls;
+        return abi.decode(data[4:], (bytes));
     }
 }

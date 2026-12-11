@@ -11,7 +11,7 @@ import {
     L1CrossDomainMessengerEncoder
 } from "src/modules/optimism-messenger/L1CrossDomainMessengerEncoder.sol";
 import {Call} from "src/types/Call.sol";
-import {MultichainAction} from "src/types/MultichainAction.sol";
+import {MultichainMessage} from "src/types/MultichainMessage.sol";
 
 contract L1CrossDomainMessengerEncoderFuzzTest is Test {
     address internal admin = vm.addr(100);
@@ -100,18 +100,18 @@ contract L1CrossDomainMessengerEncoderFuzzTest is Test {
         vm.prank(admin);
         encoder.setMinGasLimit(minGasLimit);
 
-        MultichainAction memory action;
-        action.chainId = chainId;
-        action.calls = new Call[](8);
+        Call[] memory calls = new Call[](8);
 
         uint256 value;
         for (uint256 i; i < 8; i++) {
             uint256 callValue = bound(callValues[i], 0, 10 ether);
             value += callValue;
-            action.calls[i] = Call({target: vm.addr(i + 1), value: callValue, data: abi.encode(i)});
+            calls[i] = Call({target: vm.addr(i + 1), value: callValue, data: abi.encode(i)});
         }
 
-        Call[] memory bridgeCalls = encoder.encode(receiverHub, action);
+        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
+
+        Call[] memory bridgeCalls = encoder.encode(chainId, receiverHub, value, multichainMessage);
 
         assertEq(bridgeCalls.length, 1);
         assertEq(bridgeCalls[0].target, messenger);
@@ -123,7 +123,7 @@ contract L1CrossDomainMessengerEncoderFuzzTest is Test {
                 (
                     receiverHub,
                     abi.encodeCall(
-                        ICrossDomainMessengerCalls.crossDomainMessengerCall, (action.calls)
+                        ICrossDomainMessengerCalls.crossDomainMessengerCall, (multichainMessage)
                     ),
                     minGasLimit
                 )
@@ -131,43 +131,69 @@ contract L1CrossDomainMessengerEncoderFuzzTest is Test {
         );
     }
 
-    function testFuzzEncodeReceiverHubZero(uint256 chainId, uint256 callCount) public {
-        callCount = bound(callCount, 0, 8);
+    function testFuzzEncodeCarriesMessageVerbatim(
+        address receiverHub,
+        uint256 chainId,
+        address messenger,
+        uint32 minGasLimit,
+        uint256 value,
+        bytes calldata multichainMessage
+    ) public {
+        if (receiverHub == address(0x00)) receiverHub = fixedReceiverHub;
+        if (messenger == address(0x00)) messenger = fixedMessenger;
 
         vm.prank(admin);
         L1CrossDomainMessengerEncoder encoder = new L1CrossDomainMessengerEncoder();
 
-        MultichainAction memory action;
-        action.chainId = chainId;
-        action.calls = new Call[](callCount);
-        for (uint256 i; i < callCount; i++) {
-            action.calls[i] = Call({target: vm.addr(i + 1), value: i, data: abi.encode(i)});
-        }
+        vm.prank(admin);
+        encoder.setMessenger(chainId, messenger);
 
-        vm.expectRevert(IEncoder.InvalidReceiverHub.selector);
-        encoder.encode(address(0x00), action);
+        vm.prank(admin);
+        encoder.setMinGasLimit(minGasLimit);
+
+        Call[] memory bridgeCalls = encoder.encode(chainId, receiverHub, value, multichainMessage);
+
+        assertEq(bridgeCalls.length, 1);
+        assertEq(bridgeCalls[0].target, messenger);
+        assertEq(bridgeCalls[0].value, value);
+        assertEq(
+            bridgeCalls[0].data,
+            abi.encodeCall(
+                ICrossDomainMessenger.sendMessage,
+                (
+                    receiverHub,
+                    abi.encodeCall(
+                        ICrossDomainMessengerCalls.crossDomainMessengerCall, (multichainMessage)
+                    ),
+                    minGasLimit
+                )
+            )
+        );
     }
 
-    function testFuzzEncodeBridgeNotSet(address receiverHub, uint256 chainId, uint256 callCount)
+    function testFuzzEncodeReceiverHubZero(uint256 chainId, bytes calldata multichainMessage)
         public
     {
-        if (receiverHub == address(0x00)) receiverHub = fixedReceiverHub;
-
-        callCount = bound(callCount, 0, 8);
-
         vm.prank(admin);
         L1CrossDomainMessengerEncoder encoder = new L1CrossDomainMessengerEncoder();
 
-        MultichainAction memory action;
-        action.chainId = chainId;
-        action.calls = new Call[](callCount);
-        for (uint256 i; i < callCount; i++) {
-            action.calls[i] = Call({target: vm.addr(i + 1), value: i, data: abi.encode(i)});
-        }
+        vm.expectRevert(IEncoder.InvalidReceiverHub.selector);
+        encoder.encode(chainId, address(0x00), 0, multichainMessage);
+    }
+
+    function testFuzzEncodeBridgeNotSet(
+        address receiverHub,
+        uint256 chainId,
+        bytes calldata multichainMessage
+    ) public {
+        if (receiverHub == address(0x00)) receiverHub = fixedReceiverHub;
+
+        vm.prank(admin);
+        L1CrossDomainMessengerEncoder encoder = new L1CrossDomainMessengerEncoder();
 
         assertEq(encoder.messengers(chainId), address(0x00));
 
         vm.expectRevert(IEncoder.BridgeNotSet.selector);
-        encoder.encode(receiverHub, action);
+        encoder.encode(chainId, receiverHub, 0, multichainMessage);
     }
 }

@@ -7,7 +7,7 @@ import {IEncoder} from "src/interfaces/modules/IEncoder.sol";
 import {FxEncoder} from "src/modules/fx/FxEncoder.sol";
 import {FxError} from "src/modules/fx/FxError.sol";
 import {Call} from "src/types/Call.sol";
-import {MultichainAction} from "src/types/MultichainAction.sol";
+import {MultichainMessage} from "src/types/MultichainMessage.sol";
 
 contract FxEncoderFuzzTest is Test {
     address internal fxRoot = vm.addr(100);
@@ -24,22 +24,66 @@ contract FxEncoderFuzzTest is Test {
 
         FxEncoder encoder = new FxEncoder(fxRoot);
 
-        MultichainAction memory action;
-        action.chainId = chainId;
-        action.calls = new Call[](callCount);
+        Call[] memory calls = new Call[](callCount);
         for (uint256 i; i < callCount; i++) {
-            action.calls[i] = Call({target: vm.addr(i + 1), value: 0, data: abi.encode(i)});
+            calls[i] = Call({target: vm.addr(i + 1), value: 0, data: abi.encode(i)});
         }
+        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
 
-        Call[] memory bridgeCalls = encoder.encode(receiverHub, action);
+        Call[] memory bridgeCalls = encoder.encode(chainId, receiverHub, 0, multichainMessage);
 
         assertEq(bridgeCalls.length, 1);
         assertEq(bridgeCalls[0].target, fxRoot);
         assertEq(bridgeCalls[0].value, 0);
         assertEq(
             bridgeCalls[0].data,
-            abi.encodeCall(IFxRoot.sendMessageToChild, (receiverHub, abi.encode(action.calls)))
+            abi.encodeCall(IFxRoot.sendMessageToChild, (receiverHub, multichainMessage))
         );
+    }
+
+    function testFuzzEncodeCarriesMessageVerbatim(
+        address receiverHub,
+        uint256 chainId,
+        bytes calldata multichainMessage
+    ) public {
+        if (receiverHub == address(0x00)) receiverHub = fixedReceiverHub;
+
+        vm.assume(multichainMessage.length <= 1000);
+
+        FxEncoder encoder = new FxEncoder(fxRoot);
+
+        Call[] memory bridgeCalls = encoder.encode(chainId, receiverHub, 0, multichainMessage);
+
+        assertEq(bridgeCalls.length, 1);
+        assertEq(bridgeCalls[0].target, fxRoot);
+        assertEq(bridgeCalls[0].value, 0);
+        assertEq(
+            bridgeCalls[0].data,
+            abi.encodeCall(IFxRoot.sendMessageToChild, (receiverHub, multichainMessage))
+        );
+    }
+
+    function testFuzzEncodeUnalignedMessageSize(uint256 messageLength) public {
+        messageLength = bound(messageLength, MAX_STATE_SYNC_SIZE - 200, MAX_STATE_SYNC_SIZE);
+
+        FxEncoder encoder = new FxEncoder(fxRoot);
+
+        bytes memory multichainMessage = new bytes(messageLength);
+        uint256 stateSyncSize =
+            abi.encode(address(this), fixedReceiverHub, multichainMessage).length;
+
+        if (stateSyncSize > MAX_STATE_SYNC_SIZE) {
+            vm.expectRevert(FxError.StateSyncTooLarge.selector);
+            encoder.encode(CHAIN_ID, fixedReceiverHub, 0, multichainMessage);
+        } else {
+            Call[] memory bridgeCalls =
+                encoder.encode(CHAIN_ID, fixedReceiverHub, 0, multichainMessage);
+
+            assertEq(
+                bridgeCalls[0].data,
+                abi.encodeCall(IFxRoot.sendMessageToChild, (fixedReceiverHub, multichainMessage))
+            );
+        }
     }
 
     function testFuzzEncodeStateSyncSize(uint256 callCount, uint256 dataLength) public {
@@ -48,57 +92,48 @@ contract FxEncoderFuzzTest is Test {
 
         FxEncoder encoder = new FxEncoder(fxRoot);
 
-        MultichainAction memory action;
-        action.chainId = CHAIN_ID;
-        action.calls = new Call[](callCount);
+        Call[] memory calls = new Call[](callCount);
         for (uint256 i; i < callCount; i++) {
-            action.calls[i] = Call({target: vm.addr(i + 1), value: 0, data: new bytes(dataLength)});
+            calls[i] = Call({target: vm.addr(i + 1), value: 0, data: new bytes(dataLength)});
         }
+        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
 
-        // The state sync is 192 bytes without calls, and each call adds 160 bytes and its data,
+        // The state sync is 224 bytes without calls, and each call adds 160 bytes and its data,
         // padded to a word.
-        uint256 stateSyncSize = 192 + (callCount * (160 + ((dataLength + 31) / 32) * 32));
+        uint256 stateSyncSize = 224 + (callCount * (160 + ((dataLength + 31) / 32) * 32));
 
         assertEq(
-            abi.encode(address(this), fixedReceiverHub, abi.encode(action.calls)).length,
-            stateSyncSize
+            abi.encode(address(this), fixedReceiverHub, multichainMessage).length, stateSyncSize
         );
 
         if (stateSyncSize > MAX_STATE_SYNC_SIZE) {
             vm.expectRevert(FxError.StateSyncTooLarge.selector);
-            encoder.encode(fixedReceiverHub, action);
+            encoder.encode(CHAIN_ID, fixedReceiverHub, 0, multichainMessage);
         } else {
-            Call[] memory bridgeCalls = encoder.encode(fixedReceiverHub, action);
+            Call[] memory bridgeCalls =
+                encoder.encode(CHAIN_ID, fixedReceiverHub, 0, multichainMessage);
 
             assertEq(
                 bridgeCalls[0].data,
-                abi.encodeCall(
-                    IFxRoot.sendMessageToChild, (fixedReceiverHub, abi.encode(action.calls))
-                )
+                abi.encodeCall(IFxRoot.sendMessageToChild, (fixedReceiverHub, multichainMessage))
             );
         }
     }
 
-    function testFuzzEncodeInvalidCallValue(uint256 callCount, uint256 badIndex, uint256 badValue)
-        public
-    {
+    function testFuzzEncodeInvalidCallValue(uint256 callCount, uint256 badValue) public {
         callCount = bound(callCount, 1, 8);
-        badIndex = bound(badIndex, 0, callCount - 1);
         badValue = bound(badValue, 1, type(uint256).max);
 
         FxEncoder encoder = new FxEncoder(fxRoot);
 
-        MultichainAction memory action;
-        action.chainId = CHAIN_ID;
-        action.calls = new Call[](callCount);
+        Call[] memory calls = new Call[](callCount);
         for (uint256 i; i < callCount; i++) {
-            action.calls[i] = Call({
-                target: vm.addr(i + 1), value: i == badIndex ? badValue : 0, data: abi.encode(i)
-            });
+            calls[i] = Call({target: vm.addr(i + 1), value: 0, data: abi.encode(i)});
         }
+        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
 
         vm.expectRevert(IEncoder.InvalidCallValue.selector);
-        encoder.encode(fixedReceiverHub, action);
+        encoder.encode(CHAIN_ID, fixedReceiverHub, badValue, multichainMessage);
     }
 
     function testFuzzEncodeReceiverHubZero(uint256 chainId, uint256 callCount) public {
@@ -106,14 +141,13 @@ contract FxEncoderFuzzTest is Test {
 
         FxEncoder encoder = new FxEncoder(fxRoot);
 
-        MultichainAction memory action;
-        action.chainId = chainId;
-        action.calls = new Call[](callCount);
+        Call[] memory calls = new Call[](callCount);
         for (uint256 i; i < callCount; i++) {
-            action.calls[i] = Call({target: vm.addr(i + 1), value: i, data: abi.encode(i)});
+            calls[i] = Call({target: vm.addr(i + 1), value: i, data: abi.encode(i)});
         }
+        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
 
         vm.expectRevert(IEncoder.InvalidReceiverHub.selector);
-        encoder.encode(address(0x00), action);
+        encoder.encode(chainId, address(0x00), callCount, multichainMessage);
     }
 }

@@ -15,6 +15,7 @@ import {FxEncoder} from "src/modules/fx/FxEncoder.sol";
 import {FxError} from "src/modules/fx/FxError.sol";
 import {Call} from "src/types/Call.sol";
 import {MultichainAction} from "src/types/MultichainAction.sol";
+import {MultichainMessage} from "src/types/MultichainMessage.sol";
 import {MockTarget} from "test/mocks/MockTarget.sol";
 import {IPolygonFxChild} from "test/utils/IPolygonFxChild.sol";
 import {IPolygonFxRoot} from "test/utils/IPolygonFxRoot.sol";
@@ -71,8 +72,8 @@ abstract contract FxIntegrationTest is Test {
     // Byte length of the state sync for one call without data, and the longest data that keeps
     // the state sync for one call within what the encoder sends and Heimdall passes on. State
     // sync lengths are multiples of a word, the longest that fits is 29,984 bytes.
-    uint256 internal constant EMPTY_CALL_STATE_SYNC_SIZE = 352;
-    uint256 internal constant MAX_CALL_DATA_LENGTH = 29_632;
+    uint256 internal constant EMPTY_CALL_STATE_SYNC_SIZE = 384;
+    uint256 internal constant MAX_CALL_DATA_LENGTH = 29_600;
 
     uint256 internal constant FUNDING = 10 ether;
     uint256 internal constant FIRST_VALUE = 1 ether;
@@ -139,7 +140,7 @@ abstract contract FxIntegrationTest is Test {
         MultichainAction[] memory actions = new MultichainAction[](1);
         actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: calls});
 
-        bytes memory message = abi.encode(calls);
+        bytes memory message = abi.encode(MultichainMessage({calls: calls}));
         bytes memory stateData = abi.encode(address(senderHub), address(receiverHub), message);
         uint256 stateId = IPolygonStateSender(stateSender).counter() + 1;
 
@@ -287,7 +288,10 @@ abstract contract FxIntegrationTest is Test {
         MockTarget impostor = new MockTarget();
         impostor.setReenter(
             FX_ROOT,
-            abi.encodeCall(IFxRoot.sendMessageToChild, (address(receiverHub), abi.encode(calls))),
+            abi.encodeCall(
+                IFxRoot.sendMessageToChild,
+                (address(receiverHub), abi.encode(MultichainMessage({calls: calls})))
+            ),
             0
         );
 
@@ -302,7 +306,12 @@ abstract contract FxIntegrationTest is Test {
 
         assertEq(syncs.length, 1);
         assertEq(
-            syncs[0].data, abi.encode(address(impostor), address(receiverHub), abi.encode(calls))
+            syncs[0].data,
+            abi.encode(
+                address(impostor),
+                address(receiverHub),
+                abi.encode(MultichainMessage({calls: calls}))
+            )
         );
 
         vm.selectFork(l2Fork);
@@ -327,14 +336,18 @@ abstract contract FxIntegrationTest is Test {
         vm.recordLogs();
 
         vm.prank(bob, bob);
-        IFxRoot(FX_ROOT).sendMessageToChild(address(receiverHub), abi.encode(calls));
+        IFxRoot(FX_ROOT)
+            .sendMessageToChild(address(receiverHub), abi.encode(MultichainMessage({calls: calls})));
 
         PolygonRelayer.StateSync[] memory syncs =
             PolygonRelayer.stateSyncs(vm.getRecordedLogs(), stateSender);
 
         // Unlike an OptimismPortal2 or an Inbox, the FxRoot aliases no sender, contract or not.
         assertEq(syncs.length, 1);
-        assertEq(syncs[0].data, abi.encode(bob, address(receiverHub), abi.encode(calls)));
+        assertEq(
+            syncs[0].data,
+            abi.encode(bob, address(receiverHub), abi.encode(MultichainMessage({calls: calls})))
+        );
 
         vm.selectFork(l2Fork);
 
@@ -555,14 +568,20 @@ abstract contract FxIntegrationTest is Test {
         // Sender Hub to show what the bridge does with it. Neither the FxRoot nor the StateSender
         // checks the size of a message.
         vm.prank(address(senderHub));
-        IFxRoot(FX_ROOT).sendMessageToChild(address(receiverHub), abi.encode(calls));
+        IFxRoot(FX_ROOT)
+            .sendMessageToChild(address(receiverHub), abi.encode(MultichainMessage({calls: calls})));
 
         PolygonRelayer.StateSync[] memory syncs =
             PolygonRelayer.stateSyncs(vm.getRecordedLogs(), stateSender);
 
         assertEq(syncs.length, 1);
         assertEq(
-            syncs[0].data, abi.encode(address(senderHub), address(receiverHub), abi.encode(calls))
+            syncs[0].data,
+            abi.encode(
+                address(senderHub),
+                address(receiverHub),
+                abi.encode(MultichainMessage({calls: calls}))
+            )
         );
         assertEq(syncs[0].data.length, EMPTY_CALL_STATE_SYNC_SIZE + MAX_CALL_DATA_LENGTH + 32);
         assertGt(syncs[0].data.length, PolygonRelayer.MAX_STATE_SYNC_SIZE);

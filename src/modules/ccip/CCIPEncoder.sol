@@ -5,7 +5,6 @@ import {Owned} from "lib/solmate/src/auth/Owned.sol";
 import {IEncoder} from "src/interfaces/modules/IEncoder.sol";
 import {EVM2AnyMessage, EVMTokenAmount, IRouterClient} from "src/modules/ccip/IRouterClient.sol";
 import {Call} from "src/types/Call.sol";
-import {MultichainAction} from "src/types/MultichainAction.sol";
 
 /// @title Chainlink CCIP Encoder.
 /// @notice Encodes messages for the Chainlink CCIP Router.
@@ -43,27 +42,28 @@ contract CCIPEncoder is Owned(msg.sender), IEncoder {
         emit SetCcipChainSelector(chainId, ccipChainSelector);
     }
 
-    /// @notice Encodes a multichain action for the CCIP Router.
+    /// @notice Encodes a multichain message for the CCIP Router.
     /// @dev The local CCIP Router is the same for all remote networks.
-    /// @param multichainAction Action to send to the Receiver Hub on the remote chain.
+    /// @param chainId Chain the message targets.
+    /// @param receiverHub Receiver Hub on the remote chain. MUST be set on SenderHub.
+    /// @param value Sum of the values of the calls in the message. MUST be zero.
+    /// @param multichainMessage Encoded `MultichainMessage` for the remote Receiver Hub.
     /// @return Bridge call(s) for SenderHub to make.
-    function encode(address receiverHub, MultichainAction calldata multichainAction)
-        public
-        view
-        returns (Call[] memory)
-    {
+    function encode(
+        uint256 chainId,
+        address receiverHub,
+        uint256 value,
+        bytes calldata multichainMessage
+    ) public view returns (Call[] memory) {
         require(receiverHub != address(0x00), InvalidReceiverHub());
+        require(value == 0, InvalidCallValue());
 
-        for (uint256 i; i < multichainAction.calls.length; ++i) {
-            require(multichainAction.calls[i].value == 0, InvalidCallValue());
-        }
-
-        uint256 gasLimit = estimateGas(multichainAction);
-        uint64 targetChainSelector = ccipChainSelectors[multichainAction.chainId];
+        uint256 gasLimit = estimateGas(multichainMessage);
+        uint64 targetChainSelector = ccipChainSelectors[chainId];
 
         EVM2AnyMessage memory message = EVM2AnyMessage({
             receiver: abi.encode(receiverHub),
-            data: abi.encode(multichainAction.calls),
+            data: multichainMessage,
             tokenAmounts: new EVMTokenAmount[](0),
             feeToken: address(0x00),
             extraArgs: abi.encodeWithSelector(
@@ -88,7 +88,7 @@ contract CCIPEncoder is Owned(msg.sender), IEncoder {
     /// @dev TODO: Define this as gas can range somewhat widely depending on the scope of governance
     /// actions on the target chain and the router does NOT refund gas. For now we leave it at the
     /// default of 2,000,000.
-    function estimateGas(MultichainAction calldata) public pure returns (uint256) {
+    function estimateGas(bytes calldata) public pure returns (uint256) {
         return 2_000_000;
     }
 }

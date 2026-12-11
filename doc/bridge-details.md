@@ -2,8 +2,8 @@
 
 The `SenderHub` pass calls into `Encoder` modules which return opaque bridge calls to forward the
 message to the `ReceiverHub`. The `ReceiverHub` passes encoded data by its selector to `Decoder`
-modules which validate the message, decode it back to the originally sent calls, then `ReceiverHub`
-makes those calls.
+modules which validate the message and return the originally sent `MultichainMessage`, then
+`ReceiverHub` makes its calls.
 
 Bridge architectures vary widely, though these systems are abstracted entirely from the `SenderHub`
 and `ReceiverHub` so any modules can be used and swapped. This document compares these architectural
@@ -44,7 +44,7 @@ chains. Wormhole and CCIP are attestation bridges using offchain signatures of
 ### Encoding Mechanism
 
 Each bridge has a unique function to call to bridge data. The `Encoder` modules on the `SenderHub`
-handle this. Within each bridge function is a `data` parameter containing the encoded calls.
+handle this. Within each bridge function is a `data` parameter containing the encoded `MultichainMessage`.
 
 > Note: Data sent to the bridge on L1 DOES NOT necessarily match data forwarded on L2.
 

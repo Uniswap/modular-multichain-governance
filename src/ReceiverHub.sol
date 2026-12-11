@@ -5,6 +5,7 @@ import {Owned} from "lib/solmate/src/auth/Owned.sol";
 import {IReceiverHub} from "src/interfaces/IReceiverHub.sol";
 import {IDecoder} from "src/interfaces/modules/IDecoder.sol";
 import {Call} from "src/types/Call.sol";
+import {MultichainMessage} from "src/types/MultichainMessage.sol";
 
 /// @title Receiver Hub.
 /// @notice Receives messages from arbitrary bridges, dispatches decoders, and forwards the decoded
@@ -41,7 +42,8 @@ contract ReceiverHub is Owned(msg.sender), IReceiverHub {
         address decoder = decoders[msg.sig];
         require(address(decoder) != address(0x00), NoDecoderForSelector(msg.sig));
 
-        Call[] memory calls = IDecoder(decoder).decode(msg.sender, msg.data);
+        bytes memory multichainMessage = IDecoder(decoder).decode(msg.sender, msg.data);
+        Call[] memory calls = abi.decode(multichainMessage, (MultichainMessage)).calls;
 
         for (uint256 i; i < calls.length; i++) {
             address target = calls[i].target;

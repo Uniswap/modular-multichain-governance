@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 pragma solidity ^0.8.37;
 
-import {Test} from "lib/forge-std/src/Test.sol";
+import {Test, stdError} from "lib/forge-std/src/Test.sol";
 import {Owned} from "lib/solmate/src/auth/Owned.sol";
 import {SenderHub} from "src/SenderHub.sol";
 import {ISenderHub} from "src/interfaces/ISenderHub.sol";
 import {IEncoder} from "src/interfaces/modules/IEncoder.sol";
 import {Call} from "src/types/Call.sol";
 import {MultichainAction} from "src/types/MultichainAction.sol";
+import {MultichainMessage} from "src/types/MultichainMessage.sol";
 import {MockEncoder} from "test/mocks/MockEncoder.sol";
 import {MockTarget} from "test/mocks/MockTarget.sol";
 
@@ -173,10 +174,112 @@ contract SenderHubTest is Test {
         assertEq(encoder.encodeCount(), 1);
         assertEq(encoder.lastReceiverHub(), receiverHub);
         assertEq(encoder.lastChainId(), CHAIN_ID);
+        assertEq(encoder.lastValue(), BRIDGE_VALUE);
+        assertEq(
+            encoder.lastMultichainMessage(),
+            abi.encode(MultichainMessage({calls: actions[0].calls}))
+        );
         assertEq(bridge.callCount(), 1);
         assertEq(bridge.dataAt(0), BRIDGE_DATA);
         assertEq(bridge.valueAt(0), BRIDGE_VALUE);
         assertEq(address(bridge).balance, BRIDGE_VALUE);
+    }
+
+    function testSendMultichainActionsEncodesMessage() public {
+        vm.prank(admin);
+        senderHub.setEncoder(CHAIN_ID, address(encoder));
+
+        vm.prank(admin);
+        senderHub.setReceiverHub(CHAIN_ID, receiverHub);
+
+        MultichainAction[] memory actions = new MultichainAction[](1);
+        actions[0].chainId = CHAIN_ID;
+        actions[0].calls = new Call[](2);
+        actions[0].calls[0] = Call({target: actionTarget, value: 0, data: FIRST_DATA});
+        actions[0].calls[1] = Call({target: actionTarget, value: 0, data: SECOND_DATA});
+
+        vm.prank(admin);
+        senderHub.sendMultichainActions(actions);
+
+        assertEq(
+            encoder.lastMultichainMessage(),
+            abi.encode(MultichainMessage({calls: actions[0].calls}))
+        );
+    }
+
+    function testSendMultichainActionsSumsCallValues() public {
+        vm.prank(admin);
+        senderHub.setEncoder(CHAIN_ID, address(encoder));
+
+        vm.prank(admin);
+        senderHub.setReceiverHub(CHAIN_ID, receiverHub);
+
+        MultichainAction[] memory actions = new MultichainAction[](1);
+        actions[0].chainId = CHAIN_ID;
+        actions[0].calls = new Call[](3);
+        actions[0].calls[0] = Call({target: actionTarget, value: BRIDGE_VALUE, data: FIRST_DATA});
+        actions[0].calls[1] = Call({target: actionTarget, value: 0, data: SECOND_DATA});
+        actions[0].calls[2] = Call({target: actionTarget, value: SPENT_VALUE, data: THIRD_DATA});
+
+        vm.prank(admin);
+        senderHub.sendMultichainActions(actions);
+
+        assertEq(encoder.lastValue(), BRIDGE_VALUE + SPENT_VALUE);
+    }
+
+    function testSendMultichainActionsCallValueOverflow() public {
+        vm.prank(admin);
+        senderHub.setEncoder(CHAIN_ID, address(encoder));
+
+        vm.prank(admin);
+        senderHub.setReceiverHub(CHAIN_ID, receiverHub);
+
+        MultichainAction[] memory actions = new MultichainAction[](1);
+        actions[0].chainId = CHAIN_ID;
+        actions[0].calls = new Call[](2);
+        actions[0].calls[0] =
+            Call({target: actionTarget, value: type(uint256).max, data: FIRST_DATA});
+        actions[0].calls[1] = Call({target: actionTarget, value: 1, data: SECOND_DATA});
+
+        vm.prank(admin);
+        vm.expectRevert(stdError.arithmeticError);
+        senderHub.sendMultichainActions(actions);
+    }
+
+    function testSendMultichainActionsCallValuesSumToMax() public {
+        vm.prank(admin);
+        senderHub.setEncoder(CHAIN_ID, address(encoder));
+
+        vm.prank(admin);
+        senderHub.setReceiverHub(CHAIN_ID, receiverHub);
+
+        MultichainAction[] memory actions = new MultichainAction[](1);
+        actions[0].chainId = CHAIN_ID;
+        actions[0].calls = new Call[](2);
+        actions[0].calls[0] =
+            Call({target: actionTarget, value: type(uint256).max - 1, data: FIRST_DATA});
+        actions[0].calls[1] = Call({target: actionTarget, value: 1, data: SECOND_DATA});
+
+        vm.prank(admin);
+        senderHub.sendMultichainActions(actions);
+
+        assertEq(encoder.lastValue(), type(uint256).max);
+    }
+
+    function testSendMultichainActionsCallValueOverflowEncoderNotSet() public {
+        vm.prank(admin);
+        senderHub.setReceiverHub(CHAIN_ID, receiverHub);
+
+        MultichainAction[] memory actions = new MultichainAction[](1);
+        actions[0].chainId = CHAIN_ID;
+        actions[0].calls = new Call[](2);
+        actions[0].calls[0] =
+            Call({target: actionTarget, value: type(uint256).max, data: FIRST_DATA});
+        actions[0].calls[1] = Call({target: actionTarget, value: 1, data: SECOND_DATA});
+
+        vm.prank(admin);
+        vm.expectRevert(abi.encodeWithSelector(ISenderHub.EncoderNotSet.selector, CHAIN_ID));
+        senderHub.sendMultichainActions(actions);
     }
 
     function testSendMultichainActionsEmptyActions() public {
@@ -314,6 +417,66 @@ contract SenderHubTest is Test {
         assertEq(bridgeC.dataAt(0), THIRD_DATA);
     }
 
+    function testSendMultichainActionsMultipleActionsEncodesEachMessage() public {
+        MockEncoder encoderB = new MockEncoder();
+        MockEncoder encoderC = new MockEncoder();
+
+        vm.prank(admin);
+        senderHub.setEncoder(CHAIN_ID, address(encoder));
+
+        vm.prank(admin);
+        senderHub.setEncoder(OTHER_CHAIN_ID, address(encoderB));
+
+        vm.prank(admin);
+        senderHub.setEncoder(THIRD_CHAIN_ID, address(encoderC));
+
+        vm.prank(admin);
+        senderHub.setReceiverHub(CHAIN_ID, receiverHub);
+
+        vm.prank(admin);
+        senderHub.setReceiverHub(OTHER_CHAIN_ID, otherReceiverHub);
+
+        vm.prank(admin);
+        senderHub.setReceiverHub(THIRD_CHAIN_ID, thirdReceiverHub);
+
+        MultichainAction[] memory actions = new MultichainAction[](3);
+        actions[0].chainId = CHAIN_ID;
+        actions[0].calls = new Call[](1);
+        actions[0].calls[0] = Call({target: actionTarget, value: BRIDGE_VALUE, data: FIRST_DATA});
+        actions[1].chainId = OTHER_CHAIN_ID;
+        actions[1].calls = new Call[](2);
+        actions[1].calls[0] = Call({target: actionTarget, value: SPENT_VALUE, data: SECOND_DATA});
+        actions[1].calls[1] = Call({target: actionTarget, value: SPENT_VALUE, data: THIRD_DATA});
+        actions[2].chainId = THIRD_CHAIN_ID;
+        actions[2].calls = new Call[](1);
+        actions[2].calls[0] = Call({target: actionTarget, value: 0, data: ACTION_DATA});
+
+        vm.prank(admin);
+        senderHub.sendMultichainActions(actions);
+
+        assertEq(encoder.lastChainId(), CHAIN_ID);
+        assertEq(encoder.lastReceiverHub(), receiverHub);
+        assertEq(encoder.lastValue(), BRIDGE_VALUE);
+        assertEq(
+            encoder.lastMultichainMessage(),
+            abi.encode(MultichainMessage({calls: actions[0].calls}))
+        );
+        assertEq(encoderB.lastChainId(), OTHER_CHAIN_ID);
+        assertEq(encoderB.lastReceiverHub(), otherReceiverHub);
+        assertEq(encoderB.lastValue(), SPENT_VALUE * 2);
+        assertEq(
+            encoderB.lastMultichainMessage(),
+            abi.encode(MultichainMessage({calls: actions[1].calls}))
+        );
+        assertEq(encoderC.lastChainId(), THIRD_CHAIN_ID);
+        assertEq(encoderC.lastReceiverHub(), thirdReceiverHub);
+        assertEq(encoderC.lastValue(), 0);
+        assertEq(
+            encoderC.lastMultichainMessage(),
+            abi.encode(MultichainMessage({calls: actions[2].calls}))
+        );
+    }
+
     function testSendMultichainActionsSameChainIdTwice() public {
         vm.prank(admin);
         senderHub.setEncoder(CHAIN_ID, address(encoder));
@@ -441,6 +604,51 @@ contract SenderHubTest is Test {
             abi.encodeWithSelector(
                 ISenderHub.CallFail.selector,
                 address(bridge),
+                abi.encodeWithSelector(MockTarget.MockTargetRevert.selector, uint256(0))
+            )
+        );
+    }
+
+    function testSendMultichainActionsLaterBridgeCallReverts() public {
+        MockEncoder encoderB = new MockEncoder();
+        MockTarget bridgeB = new MockTarget();
+
+        vm.prank(admin);
+        senderHub.setEncoder(CHAIN_ID, address(encoder));
+
+        vm.prank(admin);
+        senderHub.setEncoder(OTHER_CHAIN_ID, address(encoderB));
+
+        vm.prank(admin);
+        senderHub.setReceiverHub(CHAIN_ID, receiverHub);
+
+        vm.prank(admin);
+        senderHub.setReceiverHub(OTHER_CHAIN_ID, otherReceiverHub);
+
+        bridgeB.setRevert(true);
+
+        Call[] memory bridgeCalls = new Call[](1);
+        bridgeCalls[0] = Call({target: address(bridge), value: 0, data: FIRST_DATA});
+        encoder.setReturnCalls(bridgeCalls);
+        bridgeCalls[0] = Call({target: address(bridgeB), value: 0, data: SECOND_DATA});
+        encoderB.setReturnCalls(bridgeCalls);
+
+        MultichainAction[] memory actions = new MultichainAction[](2);
+        actions[0].chainId = CHAIN_ID;
+        actions[0].calls = new Call[](0);
+        actions[1].chainId = OTHER_CHAIN_ID;
+        actions[1].calls = new Call[](0);
+
+        vm.prank(admin);
+        (bool success, bytes memory returnData) =
+            address(senderHub).call(abi.encodeCall(SenderHub.sendMultichainActions, (actions)));
+
+        assertFalse(success);
+        assertEq(
+            returnData,
+            abi.encodeWithSelector(
+                ISenderHub.CallFail.selector,
+                address(bridgeB),
                 abi.encodeWithSelector(MockTarget.MockTargetRevert.selector, uint256(0))
             )
         );

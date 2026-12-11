@@ -8,6 +8,7 @@ import {IWormholeCalls} from "src/modules/wormhole/IWormholeCalls.sol";
 import {WormholeDecoder} from "src/modules/wormhole/WormholeDecoder.sol";
 import {WormholeError} from "src/modules/wormhole/WormholeError.sol";
 import {Call} from "src/types/Call.sol";
+import {MultichainMessage} from "src/types/MultichainMessage.sol";
 import {MockWormhole} from "test/mocks/MockWormhole.sol";
 
 contract WormholeDecoderTest is Test {
@@ -19,8 +20,6 @@ contract WormholeDecoderTest is Test {
     address internal receiverHub = vm.addr(3);
     address internal otherReceiverHub = vm.addr(4);
     address internal callTargetA = vm.addr(5);
-    address internal callTargetB = vm.addr(6);
-    address internal callTargetC = vm.addr(7);
 
     uint256 internal constant MSG_TIMEOUT = 14 days;
     uint32 internal constant MESSAGE_TIMESTAMP = 1000;
@@ -38,7 +37,6 @@ contract WormholeDecoderTest is Test {
     uint256 internal constant DIRTY_BIT_POSITION = 200;
 
     uint256 internal constant FIRST_VALUE = 1 ether;
-    uint256 internal constant THIRD_VALUE = 3 ether;
 
     string internal constant INVALID_REASON = "bad sig";
 
@@ -49,8 +47,7 @@ contract WormholeDecoderTest is Test {
     bytes32 internal constant OTHER_MESSAGE_HASH = keccak256("other message");
 
     bytes internal constant ENCODED_VM = hex"deadbeef";
-    bytes internal constant FIRST_DATA = hex"01";
-    bytes internal constant SECOND_DATA = hex"0202";
+    bytes internal constant MULTICHAIN_MESSAGE = hex"1234abcd1234abcd1234abcd1234abcd1234abcd01";
     bytes internal constant CALL_DATA = hex"dead";
     bytes internal constant SHORT_PAYLOAD = hex"112233";
     bytes internal constant GARBAGE_PAYLOAD = hex"deadbeef";
@@ -73,6 +70,7 @@ contract WormholeDecoderTest is Test {
     function testDecode() public {
         Call[] memory calls = new Call[](1);
         calls[0] = Call({target: callTargetA, value: FIRST_VALUE, data: CALL_DATA});
+        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
 
         wormhole.setParseAndVerifyVM(
             VerifiableMessage({
@@ -83,7 +81,7 @@ contract WormholeDecoderTest is Test {
                 emitterAddress: bytes32(uint256(uint160(senderHub))),
                 sequence: 0,
                 consistencyLevel: CONSISTENCY_LEVEL,
-                payload: abi.encode(block.chainid, calls),
+                payload: abi.encode(block.chainid, multichainMessage),
                 guardianSetIndex: 0,
                 signatures: new Signature[](0),
                 hash: MESSAGE_HASH
@@ -93,19 +91,16 @@ contract WormholeDecoderTest is Test {
         );
 
         vm.prank(receiverHub);
-        Call[] memory decoded = decoder.decode(
+        bytes memory decoded = decoder.decode(
             address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM))
         );
 
-        assertEq(decoded.length, 1);
-        assertEq(decoded[0].target, callTargetA);
-        assertEq(decoded[0].value, FIRST_VALUE);
-        assertEq(decoded[0].data, CALL_DATA);
+        assertEq(decoded, multichainMessage);
         assertTrue(decoder.consumed(MESSAGE_HASH));
         assertFalse(decoder.consumed(NEXT_MESSAGE_HASH));
     }
 
-    function testDecodeEmptyCalls() public {
+    function testDecodeEmptyMessage() public {
         wormhole.setParseAndVerifyVM(
             VerifiableMessage({
                 version: VERSION,
@@ -115,7 +110,7 @@ contract WormholeDecoderTest is Test {
                 emitterAddress: bytes32(uint256(uint160(senderHub))),
                 sequence: 0,
                 consistencyLevel: CONSISTENCY_LEVEL,
-                payload: abi.encode(block.chainid, new Call[](0)),
+                payload: abi.encode(block.chainid, bytes("")),
                 guardianSetIndex: 0,
                 signatures: new Signature[](0),
                 hash: MESSAGE_HASH
@@ -125,48 +120,11 @@ contract WormholeDecoderTest is Test {
         );
 
         vm.prank(receiverHub);
-        Call[] memory decoded = decoder.decode(
+        bytes memory decoded = decoder.decode(
             address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM))
         );
 
-        assertEq(decoded.length, 0);
-    }
-
-    function testDecodeMultipleCalls() public {
-        Call[] memory calls = new Call[](3);
-        calls[0] = Call({target: callTargetA, value: FIRST_VALUE, data: FIRST_DATA});
-        calls[1] = Call({target: callTargetB, value: 0, data: SECOND_DATA});
-        calls[2] = Call({target: callTargetC, value: THIRD_VALUE, data: ""});
-
-        wormhole.setParseAndVerifyVM(
-            VerifiableMessage({
-                version: VERSION,
-                timestamp: uint32(block.timestamp),
-                nonce: 0,
-                emitterChainId: ETH_WORMHOLE_CHAIN_ID,
-                emitterAddress: bytes32(uint256(uint160(senderHub))),
-                sequence: 0,
-                consistencyLevel: CONSISTENCY_LEVEL,
-                payload: abi.encode(block.chainid, calls),
-                guardianSetIndex: 0,
-                signatures: new Signature[](0),
-                hash: MESSAGE_HASH
-            }),
-            true,
-            ""
-        );
-
-        vm.prank(receiverHub);
-        Call[] memory decoded = decoder.decode(
-            address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM))
-        );
-
-        assertEq(decoded.length, 3);
-        for (uint256 i; i < 3; i++) {
-            assertEq(decoded[i].target, calls[i].target);
-            assertEq(decoded[i].value, calls[i].value);
-            assertEq(decoded[i].data, calls[i].data);
-        }
+        assertEq(decoded, "");
     }
 
     function testDecodeCallerNotReceiverHub() public {
@@ -185,7 +143,7 @@ contract WormholeDecoderTest is Test {
                 emitterAddress: bytes32(uint256(uint160(senderHub))),
                 sequence: 0,
                 consistencyLevel: CONSISTENCY_LEVEL,
-                payload: abi.encode(block.chainid, new Call[](0)),
+                payload: abi.encode(block.chainid, MULTICHAIN_MESSAGE),
                 guardianSetIndex: 0,
                 signatures: new Signature[](0),
                 hash: MESSAGE_HASH
@@ -206,7 +164,7 @@ contract WormholeDecoderTest is Test {
                 emitterAddress: bytes32(uint256(uint160(senderHub))),
                 sequence: 0,
                 consistencyLevel: CONSISTENCY_LEVEL,
-                payload: abi.encode(block.chainid, new Call[](0)),
+                payload: abi.encode(block.chainid, MULTICHAIN_MESSAGE),
                 guardianSetIndex: 0,
                 signatures: new Signature[](0),
                 hash: NEXT_MESSAGE_HASH
@@ -272,7 +230,7 @@ contract WormholeDecoderTest is Test {
                 emitterAddress: bytes32(uint256(uint160(senderHub))),
                 sequence: 0,
                 consistencyLevel: CONSISTENCY_LEVEL,
-                payload: abi.encode(block.chainid, new Call[](0)),
+                payload: abi.encode(block.chainid, MULTICHAIN_MESSAGE),
                 guardianSetIndex: 0,
                 signatures: new Signature[](0),
                 hash: MESSAGE_HASH
@@ -298,7 +256,7 @@ contract WormholeDecoderTest is Test {
                 emitterAddress: bytes32(uint256(uint160(bob))),
                 sequence: 0,
                 consistencyLevel: CONSISTENCY_LEVEL,
-                payload: abi.encode(block.chainid, new Call[](0)),
+                payload: abi.encode(block.chainid, MULTICHAIN_MESSAGE),
                 guardianSetIndex: 0,
                 signatures: new Signature[](0),
                 hash: MESSAGE_HASH
@@ -324,7 +282,7 @@ contract WormholeDecoderTest is Test {
                 ),
                 sequence: 0,
                 consistencyLevel: CONSISTENCY_LEVEL,
-                payload: abi.encode(block.chainid, new Call[](0)),
+                payload: abi.encode(block.chainid, MULTICHAIN_MESSAGE),
                 guardianSetIndex: 0,
                 signatures: new Signature[](0),
                 hash: MESSAGE_HASH
@@ -334,11 +292,11 @@ contract WormholeDecoderTest is Test {
         );
 
         vm.prank(receiverHub);
-        Call[] memory decoded = decoder.decode(
+        bytes memory decoded = decoder.decode(
             address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM))
         );
 
-        assertEq(decoded.length, 0);
+        assertEq(decoded, MULTICHAIN_MESSAGE);
     }
 
     function testDecodeNotFromEthereum() public {
@@ -351,7 +309,7 @@ contract WormholeDecoderTest is Test {
                 emitterAddress: bytes32(uint256(uint160(senderHub))),
                 sequence: 0,
                 consistencyLevel: CONSISTENCY_LEVEL,
-                payload: abi.encode(block.chainid, new Call[](0)),
+                payload: abi.encode(block.chainid, MULTICHAIN_MESSAGE),
                 guardianSetIndex: 0,
                 signatures: new Signature[](0),
                 hash: MESSAGE_HASH
@@ -375,7 +333,7 @@ contract WormholeDecoderTest is Test {
                 emitterAddress: bytes32(uint256(uint160(senderHub))),
                 sequence: 0,
                 consistencyLevel: CONSISTENCY_LEVEL,
-                payload: abi.encode(block.chainid, new Call[](0)),
+                payload: abi.encode(block.chainid, MULTICHAIN_MESSAGE),
                 guardianSetIndex: 0,
                 signatures: new Signature[](0),
                 hash: MESSAGE_HASH
@@ -401,7 +359,7 @@ contract WormholeDecoderTest is Test {
                 emitterAddress: bytes32(uint256(uint160(senderHub))),
                 sequence: 0,
                 consistencyLevel: CONSISTENCY_LEVEL,
-                payload: abi.encode(block.chainid, new Call[](0)),
+                payload: abi.encode(block.chainid, MULTICHAIN_MESSAGE),
                 guardianSetIndex: 0,
                 signatures: new Signature[](0),
                 hash: MESSAGE_HASH
@@ -413,11 +371,11 @@ contract WormholeDecoderTest is Test {
         vm.warp(MESSAGE_TIMESTAMP + MSG_TIMEOUT);
 
         vm.prank(receiverHub);
-        Call[] memory decoded = decoder.decode(
+        bytes memory decoded = decoder.decode(
             address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM))
         );
 
-        assertEq(decoded.length, 0);
+        assertEq(decoded, MULTICHAIN_MESSAGE);
     }
 
     function testDecodeFutureTimestamp() public {
@@ -430,7 +388,7 @@ contract WormholeDecoderTest is Test {
                 emitterAddress: bytes32(uint256(uint160(senderHub))),
                 sequence: 0,
                 consistencyLevel: CONSISTENCY_LEVEL,
-                payload: abi.encode(block.chainid, new Call[](0)),
+                payload: abi.encode(block.chainid, MULTICHAIN_MESSAGE),
                 guardianSetIndex: 0,
                 signatures: new Signature[](0),
                 hash: MESSAGE_HASH
@@ -440,11 +398,11 @@ contract WormholeDecoderTest is Test {
         );
 
         vm.prank(receiverHub);
-        Call[] memory decoded = decoder.decode(
+        bytes memory decoded = decoder.decode(
             address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM))
         );
 
-        assertEq(decoded.length, 0);
+        assertEq(decoded, MULTICHAIN_MESSAGE);
     }
 
     function testDecodeSequenceIgnored() public {
@@ -457,7 +415,7 @@ contract WormholeDecoderTest is Test {
                 emitterAddress: bytes32(uint256(uint160(senderHub))),
                 sequence: 0,
                 consistencyLevel: CONSISTENCY_LEVEL,
-                payload: abi.encode(block.chainid, new Call[](0)),
+                payload: abi.encode(block.chainid, MULTICHAIN_MESSAGE),
                 guardianSetIndex: 0,
                 signatures: new Signature[](0),
                 hash: MESSAGE_HASH
@@ -478,7 +436,7 @@ contract WormholeDecoderTest is Test {
                 emitterAddress: bytes32(uint256(uint160(senderHub))),
                 sequence: type(uint64).max,
                 consistencyLevel: CONSISTENCY_LEVEL,
-                payload: abi.encode(block.chainid, new Call[](0)),
+                payload: abi.encode(block.chainid, MULTICHAIN_MESSAGE),
                 guardianSetIndex: 0,
                 signatures: new Signature[](0),
                 hash: NEXT_MESSAGE_HASH
@@ -501,7 +459,7 @@ contract WormholeDecoderTest is Test {
                 emitterAddress: bytes32(uint256(uint160(senderHub))),
                 sequence: 0,
                 consistencyLevel: CONSISTENCY_LEVEL,
-                payload: abi.encode(block.chainid, new Call[](0)),
+                payload: abi.encode(block.chainid, MULTICHAIN_MESSAGE),
                 guardianSetIndex: 0,
                 signatures: new Signature[](0),
                 hash: MESSAGE_HASH
@@ -522,9 +480,10 @@ contract WormholeDecoderTest is Test {
         assertTrue(decoder.consumed(MESSAGE_HASH));
     }
 
-    function testDecodeReplayDifferentCalls() public {
+    function testDecodeReplayDifferentMessage() public {
         Call[] memory calls = new Call[](1);
         calls[0] = Call({target: callTargetA, value: 0, data: CALL_DATA});
+        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
 
         wormhole.setParseAndVerifyVM(
             VerifiableMessage({
@@ -535,7 +494,7 @@ contract WormholeDecoderTest is Test {
                 emitterAddress: bytes32(uint256(uint160(senderHub))),
                 sequence: 0,
                 consistencyLevel: CONSISTENCY_LEVEL,
-                payload: abi.encode(block.chainid, new Call[](0)),
+                payload: abi.encode(block.chainid, MULTICHAIN_MESSAGE),
                 guardianSetIndex: 0,
                 signatures: new Signature[](0),
                 hash: MESSAGE_HASH
@@ -556,7 +515,7 @@ contract WormholeDecoderTest is Test {
                 emitterAddress: bytes32(uint256(uint160(senderHub))),
                 sequence: 0,
                 consistencyLevel: CONSISTENCY_LEVEL,
-                payload: abi.encode(block.chainid, calls),
+                payload: abi.encode(block.chainid, multichainMessage),
                 guardianSetIndex: 0,
                 signatures: new Signature[](0),
                 hash: MESSAGE_HASH
@@ -580,7 +539,7 @@ contract WormholeDecoderTest is Test {
                 emitterAddress: bytes32(uint256(uint160(senderHub))),
                 sequence: 0,
                 consistencyLevel: CONSISTENCY_LEVEL,
-                payload: abi.encode(block.chainid, new Call[](0)),
+                payload: abi.encode(block.chainid, MULTICHAIN_MESSAGE),
                 guardianSetIndex: 0,
                 signatures: new Signature[](0),
                 hash: OTHER_MESSAGE_HASH
@@ -604,7 +563,7 @@ contract WormholeDecoderTest is Test {
                 emitterAddress: bytes32(uint256(uint160(senderHub))),
                 sequence: 0,
                 consistencyLevel: CONSISTENCY_LEVEL,
-                payload: abi.encode(block.chainid, new Call[](0)),
+                payload: abi.encode(block.chainid, MULTICHAIN_MESSAGE),
                 guardianSetIndex: 0,
                 signatures: new Signature[](0),
                 hash: MESSAGE_HASH
@@ -631,7 +590,7 @@ contract WormholeDecoderTest is Test {
                 emitterAddress: bytes32(uint256(uint160(senderHub))),
                 sequence: 0,
                 consistencyLevel: CONSISTENCY_LEVEL,
-                payload: abi.encode(block.chainid, new Call[](0)),
+                payload: abi.encode(block.chainid, MULTICHAIN_MESSAGE),
                 guardianSetIndex: 0,
                 signatures: new Signature[](0),
                 hash: bytes32(0)
@@ -660,7 +619,7 @@ contract WormholeDecoderTest is Test {
                 emitterAddress: bytes32(uint256(uint160(senderHub))),
                 sequence: 0,
                 consistencyLevel: CONSISTENCY_LEVEL,
-                payload: abi.encode(block.chainid, new Call[](0)),
+                payload: abi.encode(block.chainid, MULTICHAIN_MESSAGE),
                 guardianSetIndex: 0,
                 signatures: new Signature[](0),
                 hash: bytes32(type(uint256).max)
@@ -689,7 +648,7 @@ contract WormholeDecoderTest is Test {
                 emitterAddress: bytes32(uint256(uint160(senderHub))),
                 sequence: 0,
                 consistencyLevel: CONSISTENCY_LEVEL,
-                payload: abi.encode(block.chainid, new Call[](0)),
+                payload: abi.encode(block.chainid, MULTICHAIN_MESSAGE),
                 guardianSetIndex: 0,
                 signatures: new Signature[](0),
                 hash: MESSAGE_HASH
@@ -715,7 +674,7 @@ contract WormholeDecoderTest is Test {
                 emitterAddress: bytes32(uint256(uint160(senderHub))),
                 sequence: 0,
                 consistencyLevel: CONSISTENCY_LEVEL,
-                payload: abi.encode(block.chainid + 1, new Call[](0)),
+                payload: abi.encode(block.chainid + 1, MULTICHAIN_MESSAGE),
                 guardianSetIndex: 0,
                 signatures: new Signature[](0),
                 hash: MESSAGE_HASH
@@ -739,7 +698,7 @@ contract WormholeDecoderTest is Test {
                 emitterAddress: bytes32(uint256(uint160(senderHub))),
                 sequence: 0,
                 consistencyLevel: CONSISTENCY_LEVEL,
-                payload: abi.encode(block.chainid, new Call[](0)),
+                payload: abi.encode(block.chainid, MULTICHAIN_MESSAGE),
                 guardianSetIndex: 0,
                 signatures: new Signature[](0),
                 hash: MESSAGE_HASH
@@ -764,7 +723,7 @@ contract WormholeDecoderTest is Test {
                 emitterAddress: bytes32(uint256(uint160(senderHub))),
                 sequence: 0,
                 consistencyLevel: CONSISTENCY_LEVEL,
-                payload: abi.encode(block.chainid, new Call[](0)),
+                payload: abi.encode(block.chainid, MULTICHAIN_MESSAGE),
                 guardianSetIndex: 0,
                 signatures: new Signature[](0),
                 hash: MESSAGE_HASH
@@ -785,7 +744,7 @@ contract WormholeDecoderTest is Test {
                 emitterAddress: bytes32(uint256(uint160(senderHub))),
                 sequence: 0,
                 consistencyLevel: CONSISTENCY_LEVEL,
-                payload: abi.encode(block.chainid + 1, new Call[](0)),
+                payload: abi.encode(block.chainid + 1, MULTICHAIN_MESSAGE),
                 guardianSetIndex: 0,
                 signatures: new Signature[](0),
                 hash: MESSAGE_HASH
@@ -809,7 +768,7 @@ contract WormholeDecoderTest is Test {
                 emitterAddress: bytes32(uint256(uint160(senderHub))),
                 sequence: 0,
                 consistencyLevel: CONSISTENCY_LEVEL,
-                payload: abi.encode(block.chainid + 1, new Call[](0)),
+                payload: abi.encode(block.chainid + 1, MULTICHAIN_MESSAGE),
                 guardianSetIndex: 0,
                 signatures: new Signature[](0),
                 hash: MESSAGE_HASH
@@ -828,6 +787,7 @@ contract WormholeDecoderTest is Test {
 
         Call[] memory calls = new Call[](1);
         calls[0] = Call({target: callTargetA, value: 0, data: CALL_DATA});
+        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
 
         wormhole.setParseAndVerifyVM(
             VerifiableMessage({
@@ -838,7 +798,7 @@ contract WormholeDecoderTest is Test {
                 emitterAddress: bytes32(uint256(uint160(senderHub))),
                 sequence: 0,
                 consistencyLevel: CONSISTENCY_LEVEL,
-                payload: abi.encode(LARGE_CHAIN_ID, calls),
+                payload: abi.encode(LARGE_CHAIN_ID, multichainMessage),
                 guardianSetIndex: 0,
                 signatures: new Signature[](0),
                 hash: MESSAGE_HASH
@@ -850,12 +810,11 @@ contract WormholeDecoderTest is Test {
         assertTrue(block.chainid > type(uint16).max);
 
         vm.prank(receiverHub);
-        Call[] memory decoded = decoder.decode(
+        bytes memory decoded = decoder.decode(
             address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM))
         );
 
-        assertEq(decoded.length, 1);
-        assertEq(decoded[0].target, callTargetA);
+        assertEq(decoded, multichainMessage);
     }
 
     function testDecodeMalformedPayload() public {
@@ -909,8 +868,8 @@ contract WormholeDecoderTest is Test {
             ""
         );
 
-        // The legacy `(uint256, uint256, Call[])` shape does not decode as `(uint256, Call[])`: the
-        // message Id is read as the chain Id and the chain Id as an out of bounds array offset.
+        // The legacy `(uint256, uint256, Call[])` shape does not decode as `(uint256, bytes)`: the
+        // message Id is read as the chain Id and the chain Id as an out of bounds bytes offset.
         vm.prank(receiverHub);
         (bool success, bytes memory returnData) = address(decoder)
             .call(
@@ -925,7 +884,7 @@ contract WormholeDecoderTest is Test {
         assertFalse(decoder.consumed(MESSAGE_HASH));
     }
 
-    function testDecodePayloadMissingCalls() public {
+    function testDecodePayloadMissingMessage() public {
         wormhole.setParseAndVerifyVM(
             VerifiableMessage({
                 version: VERSION,
@@ -967,7 +926,7 @@ contract WormholeDecoderTest is Test {
                 emitterAddress: bytes32(uint256(uint160(senderHub))),
                 sequence: 0,
                 consistencyLevel: CONSISTENCY_LEVEL,
-                payload: abi.encode(block.chainid, new Call[](0)),
+                payload: abi.encode(block.chainid, MULTICHAIN_MESSAGE),
                 guardianSetIndex: 0,
                 signatures: new Signature[](0),
                 hash: MESSAGE_HASH
@@ -995,7 +954,7 @@ contract WormholeDecoderTest is Test {
                 emitterAddress: bytes32(uint256(uint160(senderHub))),
                 sequence: 0,
                 consistencyLevel: CONSISTENCY_LEVEL,
-                payload: abi.encode(block.chainid, new Call[](0)),
+                payload: abi.encode(block.chainid, MULTICHAIN_MESSAGE),
                 guardianSetIndex: 0,
                 signatures: new Signature[](0),
                 hash: MESSAGE_HASH
@@ -1005,11 +964,11 @@ contract WormholeDecoderTest is Test {
         );
 
         vm.prank(receiverHub);
-        Call[] memory decoded = decoder.decode(
+        bytes memory decoded = decoder.decode(
             address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM))
         );
 
-        assertEq(decoded.length, 0);
+        assertEq(decoded, MULTICHAIN_MESSAGE);
     }
 
     function testDecodeConsistencyLevelNotChecked() public {
@@ -1022,7 +981,7 @@ contract WormholeDecoderTest is Test {
                 emitterAddress: bytes32(uint256(uint160(senderHub))),
                 sequence: 0,
                 consistencyLevel: UNFINALIZED_CONSISTENCY_LEVEL,
-                payload: abi.encode(block.chainid, new Call[](0)),
+                payload: abi.encode(block.chainid, MULTICHAIN_MESSAGE),
                 guardianSetIndex: 0,
                 signatures: new Signature[](0),
                 hash: MESSAGE_HASH
@@ -1032,11 +991,11 @@ contract WormholeDecoderTest is Test {
         );
 
         vm.prank(receiverHub);
-        Call[] memory decoded = decoder.decode(
+        bytes memory decoded = decoder.decode(
             address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM))
         );
 
-        assertEq(decoded.length, 0);
+        assertEq(decoded, MULTICHAIN_MESSAGE);
     }
 
     function testDecodeReceiverHubNotChecked() public {
@@ -1052,7 +1011,7 @@ contract WormholeDecoderTest is Test {
                 emitterAddress: bytes32(uint256(uint160(senderHub))),
                 sequence: 0,
                 consistencyLevel: CONSISTENCY_LEVEL,
-                payload: abi.encode(block.chainid, new Call[](0)),
+                payload: abi.encode(block.chainid, MULTICHAIN_MESSAGE),
                 guardianSetIndex: 0,
                 signatures: new Signature[](0),
                 hash: MESSAGE_HASH
@@ -1062,17 +1021,17 @@ contract WormholeDecoderTest is Test {
         );
 
         vm.prank(receiverHub);
-        Call[] memory decoded = decoder.decode(
+        bytes memory decoded = decoder.decode(
             address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM))
         );
 
         vm.prank(otherReceiverHub);
-        Call[] memory otherDecoded = otherHubDecoder.decode(
+        bytes memory otherDecoded = otherHubDecoder.decode(
             address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM))
         );
 
-        assertEq(decoded.length, 0);
-        assertEq(otherDecoded.length, 0);
+        assertEq(decoded, MULTICHAIN_MESSAGE);
+        assertEq(otherDecoded, MULTICHAIN_MESSAGE);
         assertTrue(decoder.consumed(MESSAGE_HASH));
         assertTrue(otherHubDecoder.consumed(MESSAGE_HASH));
     }

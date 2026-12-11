@@ -15,15 +15,15 @@ bridge. Both are in `src/modules/fx/`.
 
 ![Polygon Fx message flow](assets/polygon-fx.svg)
 
-**Sending.** `FxEncoder.encode` checks the action's value and size, then returns one bridge call:
+**Sending.** `FxEncoder.encode` checks the message's value and size, then returns one bridge call:
 `FxRoot.sendMessageToChild(target, data)` with no value. The `SenderHub` makes that call, so it is
 the sender the `FxRoot` records. `encode` reverts with `InvalidReceiverHub` if the `ReceiverHub` is
 the zero address.
 
-| Argument | Value                                |
-| -------- | ------------------------------------ |
-| `target` | `receiverHub`                        |
-| `data`   | `abi.encode(multichainAction.calls)` |
+| Argument | Value               |
+| -------- | ------------------- |
+| `target` | `receiverHub`       |
+| `data`   | `multichainMessage` |
 
 **In transit.** The `FxRoot` hands `abi.encode(msg.sender, target, data)` to the `StateSender`,
 which logs it under the next state id as a state sync for the `FxChild`. Polygon's validators pick
@@ -34,8 +34,9 @@ the `FxChild` calls `processMessageFromRoot(stateId, rootMessageSender, data)` o
 
 **Receiving.** The `ReceiverHub` has no `processMessageFromRoot` function. Its fallback passes the
 call to the decoder registered under the `processMessageFromRoot` selector, `0x9a7c4b71`. The
-`FxDecoder` runs the checks below in order, then returns `abi.decode(data, (Call[]))`. The
-`ReceiverHub` makes each call in order, and the whole message reverts with `CallFail` if one fails.
+`FxDecoder` runs the checks below in order, then returns `data`, the message the `SenderHub` sent.
+The `ReceiverHub` decodes it and makes each call in order, and the whole message reverts with
+`CallFail` if one fails.
 
 | Check                                               | Error                                 |
 | --------------------------------------------------- | ------------------------------------- |
@@ -51,7 +52,7 @@ about it. The sections below add only what the table cannot hold.
 
 | Topic              | Polygon Fx                                            | Module                                        |
 | ------------------ | ----------------------------------------------------- | --------------------------------------------- |
-| Encoding Mechanism | `sendMessageToChild` in, `processMessageFromRoot` out | Encoder wraps the calls, decoder unwraps them |
+| Encoding Mechanism | `sendMessageToChild` in, `processMessageFromRoot` out | Encoder wraps the message, decoder unwraps it |
 | Size limits        | `30_000` bytes, `128` of them overhead                | Encoder reverts with `StateSyncTooLarge`      |
 | Authentication     | `FxChild` calls, message names its sender             | Decoder checks caller and sender              |
 | Routing            | Intrinsic, an `FxRoot` reaches one chain              | Encoder ignores the chain ID                  |
@@ -69,13 +70,13 @@ intrinsic selector and the module defines no `fxCall()` wrapper.
 
 ### Size limits
 
-| Part                                                            |    Bytes |
-| --------------------------------------------------------------- | -------: |
-| Header (the `FxRoot`'s caller, the target, an offset, a length) |    `128` |
-| ABI encoding of a single call, before its calldata              |    `224` |
-| Most calldata a single call can carry, padded to 32 byte words  | `29_632` |
-| Largest state sync the encoder sends, sizes being whole words   | `29_984` |
-| State sync limit                                                | `30_000` |
+| Part                                                                   |    Bytes |
+| ---------------------------------------------------------------------- | -------: |
+| Header (the `FxRoot`'s caller, the target, an offset, a length)        |    `128` |
+| ABI encoding of a `MultichainMessage` of one call, before its calldata |    `256` |
+| Most calldata a single call can carry, padded to 32 byte words         | `29_600` |
+| Largest state sync the encoder sends, sizes being whole words          | `29_984` |
+| State sync limit                                                       | `30_000` |
 
 Neither the `FxRoot` nor the `StateSender` checks the size of a message. Polygon's validators do:
 a state sync over `30_000` bytes is committed with empty data, which the `FxChild` cannot decode.
@@ -122,10 +123,10 @@ tests' traces, in the replay where the first attempt fails.
 
 | Action in the fork tests                                     | Gas it needs | First attempt   |
 | ------------------------------------------------------------ | -----------: | --------------- |
-| `PoolManager.setProtocolFeeController`                       |     `38_003` | Succeeds        |
-| One call that uses `96_092` gas                              |    `124_965` | Succeeds        |
-| Three calls that use `148_876` gas between them              |    `192_368` | Runs out of gas |
-| One call to an empty account with `29_632` bytes of calldata |    `486_318` | Runs out of gas |
+| `PoolManager.setProtocolFeeController`                       |     `36_596` | Succeeds        |
+| One call that uses `96_092` gas                              |    `123_560` | Succeeds        |
+| Three calls that use `148_876` gas between them              |    `186_312` | Runs out of gas |
+| One call to an empty account with `29_600` bytes of calldata |    `487_880` | Runs out of gas |
 
 > Note: An action that needs more than `160_000` gas is accepted on L1 and fails on Polygon with
 > none of its calls made. It executes only when someone [replays](#retries) it. Size an action with

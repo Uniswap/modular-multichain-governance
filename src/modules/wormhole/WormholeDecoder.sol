@@ -5,7 +5,6 @@ import {IWormhole, VerifiableMessage} from "src/interfaces/bridges/IWormhole.sol
 import {IDecoder} from "src/interfaces/modules/IDecoder.sol";
 import {IWormholeCalls} from "src/modules/wormhole/IWormholeCalls.sol";
 import {WormholeError} from "src/modules/wormhole/WormholeError.sol";
-import {Call} from "src/types/Call.sol";
 
 /// @title Wormhole Decoder
 /// @notice Decodes Wormhole "Verifiable Message" messages.
@@ -45,8 +44,8 @@ contract WormholeDecoder is IDecoder {
     ///      from the EIP-155 chain Id. The `receiverChainId` refers to the EIP-155 chain Id.
     /// @dev Each hash is consumed at most once, so a Verifiable Message cannot be replayed.
     /// @param data Encoded `wormholeCall` function.
-    /// @return Decoded call array.
-    function decode(address, bytes calldata data) public returns (Call[] memory) {
+    /// @return Encoded `MultichainMessage`, as SenderHub sent it.
+    function decode(address, bytes calldata data) public returns (bytes memory) {
         require(msg.sender == RECEIVER_HUB, CallerNotReceiverHub());
         require(data.length >= 4, CalldataTooShort());
 
@@ -64,12 +63,13 @@ contract WormholeDecoder is IDecoder {
         require(vm.emitterChainId == ETH_WORMHOLE_CHAIN_ID, WormholeError.NotFromEthereum());
         require(vm.timestamp + MSG_TIMEOUT >= block.timestamp, WormholeError.Expired());
 
-        (uint256 receiverChainId, Call[] memory calls) = abi.decode(vm.payload, (uint256, Call[]));
+        (uint256 receiverChainId, bytes memory multichainMessage) =
+            abi.decode(vm.payload, (uint256, bytes));
         require(receiverChainId == block.chainid, WormholeError.NotToThisChain());
         require(!consumed[vm.hash], WormholeError.AlreadyConsumed());
 
         consumed[vm.hash] = true;
 
-        return calls;
+        return multichainMessage;
     }
 }

@@ -6,7 +6,7 @@ import {IWormhole} from "src/interfaces/bridges/IWormhole.sol";
 import {IEncoder} from "src/interfaces/modules/IEncoder.sol";
 import {WormholeEncoder} from "src/modules/wormhole/WormholeEncoder.sol";
 import {Call} from "src/types/Call.sol";
-import {MultichainAction} from "src/types/MultichainAction.sol";
+import {MultichainMessage} from "src/types/MultichainMessage.sol";
 import {MockWormhole} from "test/mocks/MockWormhole.sol";
 
 contract WormholeEncoderFuzzTest is Test {
@@ -24,15 +24,15 @@ contract WormholeEncoderFuzzTest is Test {
 
         WormholeEncoder encoder = new WormholeEncoder(address(wormhole));
 
-        MultichainAction memory action;
-        action.chainId = chainId;
-        action.calls = new Call[](callCount);
+        Call[] memory calls = new Call[](callCount);
 
         for (uint256 i; i < callCount; i++) {
-            action.calls[i] = Call({target: vm.addr(i + 1), value: 0, data: abi.encode(i)});
+            calls[i] = Call({target: vm.addr(i + 1), value: 0, data: abi.encode(i)});
         }
 
-        Call[] memory bridgeCalls = encoder.encode(receiverHub, action);
+        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
+
+        Call[] memory bridgeCalls = encoder.encode(chainId, receiverHub, 0, multichainMessage);
 
         assertEq(bridgeCalls.length, 1);
         assertEq(bridgeCalls[0].target, address(wormhole));
@@ -40,7 +40,8 @@ contract WormholeEncoderFuzzTest is Test {
         assertEq(
             bridgeCalls[0].data,
             abi.encodeCall(
-                IWormhole.publishMessage, (uint32(0), abi.encode(chainId, action.calls), uint8(1))
+                IWormhole.publishMessage,
+                (uint32(0), abi.encode(chainId, multichainMessage), uint8(1))
             )
         );
     }
@@ -56,17 +57,18 @@ contract WormholeEncoderFuzzTest is Test {
         MockWormhole wormhole = new MockWormhole();
         WormholeEncoder encoder = new WormholeEncoder(address(wormhole));
 
-        MultichainAction memory action;
-        action.chainId = chainId;
-        action.calls = new Call[](callCount);
+        Call[] memory calls = new Call[](callCount);
 
         for (uint256 i; i < callCount; i++) {
-            action.calls[i] = Call({target: vm.addr(i + 1), value: 0, data: abi.encode(i)});
+            calls[i] = Call({target: vm.addr(i + 1), value: 0, data: abi.encode(i)});
         }
 
-        Call[] memory firstBridgeCalls = encoder.encode(receiverHub, action);
+        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
 
-        Call[] memory secondBridgeCalls = encoder.encode(otherReceiverHub, action);
+        Call[] memory firstBridgeCalls = encoder.encode(chainId, receiverHub, 0, multichainMessage);
+
+        Call[] memory secondBridgeCalls =
+            encoder.encode(chainId, otherReceiverHub, 0, multichainMessage);
 
         assertEq(abi.encode(firstBridgeCalls), abi.encode(secondBridgeCalls));
     }
@@ -74,29 +76,44 @@ contract WormholeEncoderFuzzTest is Test {
     function testFuzzEncodeInvalidCallValue(
         address receiverHub,
         uint256 chainId,
-        uint256 callCount,
-        uint256 badIndex,
-        uint256 badValue
+        uint256 value,
+        bytes calldata multichainMessage
     ) public {
-        callCount = bound(callCount, 1, 8);
-        badIndex = bound(badIndex, 0, callCount - 1);
-        badValue = bound(badValue, 1, type(uint256).max);
+        value = bound(value, 1, type(uint256).max);
 
         MockWormhole wormhole = new MockWormhole();
 
         WormholeEncoder encoder = new WormholeEncoder(address(wormhole));
 
-        MultichainAction memory action;
-        action.chainId = chainId;
-        action.calls = new Call[](callCount);
-        for (uint256 i; i < callCount; i++) {
-            action.calls[i] = Call({
-                target: vm.addr(i + 1), value: i == badIndex ? badValue : 0, data: abi.encode(i)
-            });
-        }
-
         vm.expectRevert(IEncoder.InvalidCallValue.selector);
-        encoder.encode(receiverHub, action);
+        encoder.encode(chainId, receiverHub, value, multichainMessage);
+    }
+
+    function testFuzzEncodeCarriesMessageVerbatim(
+        address receiverHub,
+        uint256 chainId,
+        uint256 messageFee,
+        bytes calldata multichainMessage
+    ) public {
+        messageFee = bound(messageFee, 0, 100 ether);
+
+        MockWormhole wormhole = new MockWormhole();
+        wormhole.setMessageFee(messageFee);
+
+        WormholeEncoder encoder = new WormholeEncoder(address(wormhole));
+
+        Call[] memory bridgeCalls = encoder.encode(chainId, receiverHub, 0, multichainMessage);
+
+        assertEq(bridgeCalls.length, 1);
+        assertEq(bridgeCalls[0].target, address(wormhole));
+        assertEq(bridgeCalls[0].value, messageFee);
+        assertEq(
+            bridgeCalls[0].data,
+            abi.encodeCall(
+                IWormhole.publishMessage,
+                (uint32(0), abi.encode(chainId, multichainMessage), uint8(1))
+            )
+        );
     }
 
     function testFuzzEncodeAnyCaller(
@@ -116,18 +133,19 @@ contract WormholeEncoderFuzzTest is Test {
 
         WormholeEncoder encoder = new WormholeEncoder(address(wormhole));
 
-        MultichainAction memory action;
-        action.chainId = chainId;
-        action.calls = new Call[](callCount);
+        Call[] memory calls = new Call[](callCount);
 
         for (uint256 i; i < callCount; i++) {
-            action.calls[i] = Call({target: vm.addr(i + 1), value: 0, data: abi.encode(i)});
+            calls[i] = Call({target: vm.addr(i + 1), value: 0, data: abi.encode(i)});
         }
 
-        Call[] memory expectedBridgeCalls = encoder.encode(receiverHub, action);
+        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
+
+        Call[] memory expectedBridgeCalls =
+            encoder.encode(chainId, receiverHub, 0, multichainMessage);
 
         vm.prank(caller);
-        Call[] memory bridgeCalls = encoder.encode(receiverHub, action);
+        Call[] memory bridgeCalls = encoder.encode(chainId, receiverHub, 0, multichainMessage);
 
         assertEq(abi.encode(bridgeCalls), abi.encode(expectedBridgeCalls));
     }

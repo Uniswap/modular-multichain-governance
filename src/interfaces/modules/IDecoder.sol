@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 pragma solidity ^0.8.37;
 
-import {Call} from "src/types/Call.sol";
-
 interface IDecoder {
     /// @notice Thrown when the caller of the decoder is not the Receiver Hub.
     error CallerNotReceiverHub();
@@ -19,11 +17,13 @@ interface IDecoder {
     /// @notice Thrown when the payload's selector does not match the module's.
     error InvalidSelector();
 
-    /// @notice Decodes a bridge call into an array of calls to run by the ReceiverHub.
+    /// @notice Decodes a bridge call into the message SenderHub sent.
     /// @dev We provide the ReceiverHub's calldata as an argument to this function rather than
     ///      forward the calldata directly to ensure decoders all have the same interface.
     /// @param caller The address that called the ReceiverHub.
     /// @param data The full calldata received by the ReceiverHub.
-    /// @return Call list to run from ReceiverHub.
-    function decode(address caller, bytes calldata data) external returns (Call[] memory);
+    /// @return multichainMessage Encoded `MultichainMessage`, as SenderHub sent it.
+    function decode(address caller, bytes calldata data)
+        external
+        returns (bytes memory multichainMessage);
 }

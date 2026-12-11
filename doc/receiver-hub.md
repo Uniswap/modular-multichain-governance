@@ -1,8 +1,8 @@
 # Receiver Hub
 
 The `ReceiverHub` is the single entry point on each target chain. It takes whatever a bridge or
-relayer delivers, has a `Decoder` module turn it back into the calls governance sent, and makes
-those calls as the owner of the Uniswap protocol on that chain. It knows nothing about any
+relayer delivers, has a `Decoder` module turn it back into the `MultichainMessage` the
+`SenderHub` sent, and makes the message's calls as the owner of the Uniswap protocol on that chain. It knows nothing about any
 particular bridge. That knowledge is in the `Decoder` modules.
 
 ## Configuration
@@ -22,8 +22,8 @@ bridge.
 | ------------------------------------- | ------------ | ----------------------------------------------- |
 | [CCIP](./ccip.md)                     | `0x85572ffb` | `ccipReceive(Any2EVMMessage)`                   |
 | [Wormhole](./wormhole.md)             | `0x310e5baa` | `wormholeCall(bytes)`                           |
-| [Arbitrum Orbit](./arbitrum-orbit.md) | `0xc9216d13` | `arbitrumCall(Call[])`                          |
-| [OP Stack](./op-stack.md)             | `0xdfdc5b02` | `crossDomainMessengerCall(Call[])`              |
+| [Arbitrum Orbit](./arbitrum-orbit.md) | `0x33e52535` | `arbitrumCall(bytes)`                           |
+| [OP Stack](./op-stack.md)             | `0xfaf91e17` | `crossDomainMessengerCall(bytes)`               |
 | [Polygon Fx](./polygon-fx.md)         | `0x9a7c4b71` | `processMessageFromRoot(uint256,address,bytes)` |
 
 `supportsInterface` is for bridges that ask the receiver, through ERC-165, whether it accepts their
@@ -38,8 +38,8 @@ and open to any caller. For each message it:
 
 1. Looks up the decoder for `msg.sig`, and reverts with `NoDecoderForSelector(selector)` if there is
    none.
-2. Calls `decoder.decode(msg.sender, msg.data)`, which checks the message and returns a list of
-   `Call`s (`target`, `value`, `data`).
+2. Calls `decoder.decode(msg.sender, msg.data)`, which checks the message and returns the
+   encoded `MultichainMessage`, whose `calls` are a list of `Call`s (`target`, `value`, `data`).
 3. Makes each call in order with its value, and reverts with `CallFail(target, revertData)` if one
    fails.
 4. Emits `CallsReceived(caller, selector, decoder)` once, after the last call.

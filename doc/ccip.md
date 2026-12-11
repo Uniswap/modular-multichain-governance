@@ -21,7 +21,7 @@ with `InvalidReceiverHub` if the `ReceiverHub` is the zero address.
 | Field          | Value                                                                       |
 | -------------- | --------------------------------------------------------------------------- |
 | `receiver`     | `abi.encode(receiverHub)`                                                   |
-| `data`         | `abi.encode(multichainAction.calls)`                                        |
+| `data`         | `multichainMessage`                                                         |
 | `tokenAmounts` | Empty, no tokens are sent                                                   |
 | `feeToken`     | `address(0)`, the fee is paid in Ether                                      |
 | `extraArgs`    | `GenericExtraArgsV2`: gas limit `2_000_000`, out of order execution `false` |
@@ -33,8 +33,8 @@ logged message. Anyone, in practice CCIP's own executors, can then submit both t
 
 **Receiving.** The `ReceiverHub` has no `ccipReceive` function. Its fallback passes the call to the
 decoder registered under the `ccipReceive` selector, `0x85572ffb`. The `CCIPDecoder` runs the checks
-below in order, then returns `abi.decode(message.data, (Call[]))`. The `ReceiverHub` makes each call
-in order, and the whole message reverts with `CallFail` if one fails.
+below in order, then returns `message.data`, the message the `SenderHub` sent. The `ReceiverHub`
+decodes it and makes each call in order, and the whole message reverts with `CallFail` if one fails.
 
 | Check                                        | Error                                 |
 | -------------------------------------------- | ------------------------------------- |
@@ -51,7 +51,7 @@ it. The sections below add only what the table cannot hold.
 
 | Topic              | CCIP                                     | Module                                            |
 | ------------------ | ---------------------------------------- | ------------------------------------------------- |
-| Encoding Mechanism | `ccipSend` in, `ccipReceive` out         | Encoder wraps the calls, decoder unwraps them     |
+| Encoding Mechanism | `ccipSend` in, `ccipReceive` out         | Encoder wraps the message, decoder unwraps it     |
 | Size limits        | `32_000` bytes, `765` of them overhead   | No check, `getFee` reverts with `MessageTooLarge` |
 | Authentication     | `Router` calls, message names its sender | Decoder checks caller, source chain and sender    |
 | Routing            | Chain selector passed to `ccipSend`      | Encoder maps EIP-155 chain ID's to selectors      |
@@ -76,14 +76,14 @@ it needs `setSupportsInterface(0x85572ffb, true)` for `IAny2EVMMessageReceiver`.
 
 ### Size limits
 
-| Part                                                               |    Bytes |
-| ------------------------------------------------------------------ | -------: |
-| Header                                                             |    `183` |
-| Attestation (a version tag, a length, and nine 64 byte signatures) |    `582` |
-| Left for `data`, which is `abi.encode(calls)`                      | `31_235` |
-| ABI encoding of a single call, before its calldata                 |    `224` |
-| Most calldata a single call can carry, padded to 32 byte words     | `31_008` |
-| Total Message limit                                                | `32_000` |
+| Part                                                                   |    Bytes |
+| ---------------------------------------------------------------------- | -------: |
+| Header                                                                 |    `183` |
+| Attestation (a version tag, a length, and nine 64 byte signatures)     |    `582` |
+| Left for `data`, which is the encoded `MultichainMessage`              | `31_235` |
+| ABI encoding of a `MultichainMessage` of one call, before its calldata |    `256` |
+| Most calldata a single call can carry, padded to 32 byte words         | `30_976` |
+| Total Message limit                                                    | `32_000` |
 
 For an oversized message `getFee` reverts with `MessageTooLarge`, which reverts the whole
 `sendMultichainActions` batch. Nothing is truncated.

@@ -20,10 +20,12 @@ Each chain ID has one encoder, so changing a chain's bridge means pointing it at
 `sendMultichainActions(actions)` is owner-only and payable. For each action it:
 
 1. Looks up the encoder for `action.chainId`, and reverts with `EncoderNotSet` if there is none.
-2. Calls `encoder.encode(receiverHubs[chainId], action)`, which returns a list of `Call`s
-   (`target`, `value`, `data`) addressed to the bridge.
-3. Makes each call with its value, and reverts with `CallFail(bridge, revertData)` if one fails.
-4. Emits `SendMultichainAction(chainId, bridge, encoder)` for each call made.
+2. Encodes the action's calls once as a `MultichainMessage` and sums their values.
+3. Calls `encoder.encode(chainId, receiverHubs[chainId], value, multichainMessage)`, which returns a
+   list of `Call`s (`target`, `value`, `data`) addressed to the bridge. Encoders carry the message
+   without reading the calls.
+4. Makes each call with its value, and reverts with `CallFail(bridge, revertData)` if one fails.
+5. Emits `SendMultichainAction(chainId, bridge, encoder)` for each call made.
 
 The hub makes the bridge calls itself instead of leaving them to the encoder, so the sender every
 bridge records is the `SenderHub`. That is the address the decoders on the remote chains check.

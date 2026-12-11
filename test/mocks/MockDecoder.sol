@@ -3,9 +3,10 @@ pragma solidity ^0.8.37;
 
 import {IDecoder} from "src/interfaces/modules/IDecoder.sol";
 import {Call} from "src/types/Call.sol";
+import {MultichainMessage} from "src/types/MultichainMessage.sol";
 
 contract MockDecoder is IDecoder {
-    Call[] internal _returnCalls;
+    bytes internal _returnMultichainMessage;
 
     bool public shouldRevert;
     bytes public revertData;
@@ -14,13 +15,17 @@ contract MockDecoder is IDecoder {
     address public lastCaller;
     bytes public lastData;
 
+    constructor() {
+        _returnMultichainMessage = abi.encode(MultichainMessage({calls: new Call[](0)}));
+    }
+
+    function setReturnMultichainMessage(bytes memory multichainMessage) external {
+        _returnMultichainMessage = multichainMessage;
+    }
+
+    /// @notice Returns a `MultichainMessage` carrying `calls` from every later `decode`.
     function setReturnCalls(Call[] memory calls) external {
-        delete _returnCalls;
-        for (uint256 i; i < calls.length; i++) {
-            _returnCalls.push(
-                Call({target: calls[i].target, value: calls[i].value, data: calls[i].data})
-            );
-        }
+        _returnMultichainMessage = abi.encode(MultichainMessage({calls: calls}));
     }
 
     function setRevert(bool revert_, bytes memory data) external {
@@ -28,11 +33,7 @@ contract MockDecoder is IDecoder {
         revertData = data;
     }
 
-    function returnCalls() external view returns (Call[] memory) {
-        return _returnCalls;
-    }
-
-    function decode(address caller, bytes calldata data) external returns (Call[] memory) {
+    function decode(address caller, bytes calldata data) external returns (bytes memory) {
         if (shouldRevert) {
             bytes memory rd = revertData;
             if (rd.length == 0) revert();
@@ -45,6 +46,6 @@ contract MockDecoder is IDecoder {
         lastCaller = caller;
         lastData = data;
 
-        return _returnCalls;
+        return _returnMultichainMessage;
     }
 }

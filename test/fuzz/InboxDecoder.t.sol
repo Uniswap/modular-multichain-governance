@@ -6,6 +6,7 @@ import {IDecoder} from "src/interfaces/modules/IDecoder.sol";
 import {IArbitrumCalls} from "src/modules/arbitrum-orbit/IArbitrumCalls.sol";
 import {InboxDecoder} from "src/modules/arbitrum-orbit/InboxDecoder.sol";
 import {Call} from "src/types/Call.sol";
+import {MultichainMessage} from "src/types/MultichainMessage.sol";
 
 contract InboxDecoderFuzzTest is Test {
     uint160 internal constant ARBITRUM_ALIAS = uint160(0x1111000000000000000000000000000000001111);
@@ -35,7 +36,9 @@ contract InboxDecoderFuzzTest is Test {
             calls[i] = Call({target: vm.addr(i + 1), value: i, data: abi.encode(i)});
         }
 
-        bytes memory payload = abi.encodeCall(IArbitrumCalls.arbitrumCall, (calls));
+        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
+
+        bytes memory payload = abi.encodeCall(IArbitrumCalls.arbitrumCall, (multichainMessage));
 
         address notReceiverHub = address(uint160(receiverHub) ^ 1);
         vm.assume(notReceiverHub != VM_ADDRESS);
@@ -46,19 +49,25 @@ contract InboxDecoderFuzzTest is Test {
 
         if (caller == aliasedSenderHub) {
             vm.prank(receiverHub);
-            Call[] memory decoded = decoder.decode(caller, payload);
+            bytes memory decoded = decoder.decode(caller, payload);
 
-            assertEq(decoded.length, callCount);
-            for (uint256 i; i < callCount; i++) {
-                assertEq(decoded[i].target, calls[i].target);
-                assertEq(decoded[i].value, calls[i].value);
-                assertEq(decoded[i].data, calls[i].data);
-            }
+            assertEq(decoded, multichainMessage);
         } else {
             vm.prank(receiverHub);
             vm.expectRevert(IDecoder.NotFromSenderHub.selector);
             decoder.decode(caller, payload);
         }
+    }
+
+    function testFuzzDecodeArbitraryMessage(bytes memory multichainMessage) public {
+        InboxDecoder decoder = new InboxDecoder(senderHub, fixedReceiverHub);
+
+        bytes memory payload = abi.encodeCall(IArbitrumCalls.arbitrumCall, (multichainMessage));
+
+        vm.prank(fixedReceiverHub);
+        bytes memory decoded = decoder.decode(address(uint160(senderHub) + ARBITRUM_ALIAS), payload);
+
+        assertEq(decoded, multichainMessage);
     }
 
     function testFuzzDecodeInvalidSelector(bytes4 selector) public {
@@ -71,7 +80,7 @@ contract InboxDecoderFuzzTest is Test {
         vm.expectRevert(IDecoder.InvalidSelector.selector);
         decoder.decode(
             address(uint160(senderHub) + ARBITRUM_ALIAS),
-            abi.encodeWithSelector(selector, abi.encode(new Call[](0)))
+            abi.encodeWithSelector(selector, abi.encode(bytes("")))
         );
     }
 
