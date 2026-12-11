@@ -16,10 +16,6 @@ interface IEncoder {
     /// @dev This handles the case where a bridge address is not set on an encoder.
     error BridgeNotSet();
 
-    /// @notice Thrown when the caller is not the sender hub.
-    /// @dev This handles encoders that have stateful `encode` functions gated to the sender hub.
-    error NotSenderHub();
-
     /// @notice Encodes a multi-chain action into bridge calls for SenderHub to make.
     /// @dev This ensures the sender of every message is always SenderHub, rather than the modules.
     /// @param receiverHub Receiver Hub on the action's target chain, as configured on SenderHub.

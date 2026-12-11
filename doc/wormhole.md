@@ -16,9 +16,8 @@ those chains has its own `WormholeDecoder`. Both are in `src/modules/wormhole/`.
 
 **Sending.** `WormholeEncoder.encode` reads the core's `messageFee` and returns one bridge call:
 `publishMessage(nonce, payload, consistencyLevel)` on the core, with the fee as its value. The
-`SenderHub` makes that call, so it is the emitter Wormhole records. `encode` reverts with
-`NotSenderHub` unless the `SenderHub` calls it. It ignores the `ReceiverHub` address, because a
-published message is not addressed to anyone.
+`SenderHub` makes that call, so it is the emitter Wormhole records. `encode` ignores the
+`ReceiverHub` address, because a published message is not addressed to anyone.
 
 | Field              | Value                                                                  |
 | ------------------ | ---------------------------------------------------------------------- |
@@ -184,7 +183,6 @@ records the failure, and anyone can retry by calling `wormholeCall` again.
 
 **Sending.** Each of these reverts the whole `sendMultichainActions` batch.
 
-- The encoder was deployed for another `SenderHub` (`NotSenderHub`).
 - A call carries value (`InvalidCallValue`).
 - The `SenderHub` has too little Ether for the `messageFee` (`CallFail`).
 

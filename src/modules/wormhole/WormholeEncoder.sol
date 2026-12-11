@@ -21,12 +21,8 @@ contract WormholeEncoder is IEncoder {
     /// @notice Wormhole core on Ethereum.
     address public immutable WORMHOLE;
 
-    /// @notice Sender Hub on Ethereum.
-    address public immutable SENDER_HUB;
-
-    constructor(address wormhole, address senderHub) {
+    constructor(address wormhole) {
         WORMHOLE = wormhole;
-        SENDER_HUB = senderHub;
     }
 
     /// @notice Encodes a multichain action for the Wormhole core.
@@ -41,8 +37,6 @@ contract WormholeEncoder is IEncoder {
         view
         returns (Call[] memory)
     {
-        require(msg.sender == SENDER_HUB, NotSenderHub());
-
         uint256 messageFee = IWormhole(WORMHOLE).messageFee();
 
         for (uint256 i; i < multichainAction.calls.length; i++) {

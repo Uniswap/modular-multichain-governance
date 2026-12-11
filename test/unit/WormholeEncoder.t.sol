@@ -41,14 +41,13 @@ contract WormholeEncoderTest is Test {
 
     function setUp() public {
         wormhole = new MockWormhole();
-        encoder = new WormholeEncoder(address(wormhole), senderHub);
+        encoder = new WormholeEncoder(address(wormhole));
     }
 
     function testConstructor() public {
-        WormholeEncoder fresh = new WormholeEncoder(address(wormhole), senderHub);
+        WormholeEncoder fresh = new WormholeEncoder(address(wormhole));
 
         assertEq(fresh.WORMHOLE(), address(wormhole));
-        assertEq(fresh.SENDER_HUB(), senderHub);
         assertEq(fresh.CONSISTENCY_LEVEL(), CONSISTENCY_LEVEL);
 
         (bool success, bytes memory returnData) =
@@ -66,7 +65,6 @@ contract WormholeEncoderTest is Test {
         action.calls = new Call[](1);
         action.calls[0] = Call({target: callTargetA, value: 0, data: CALL_DATA});
 
-        vm.prank(senderHub);
         Call[] memory bridgeCalls = encoder.encode(receiverHub, action);
 
         assertEq(bridgeCalls.length, 1);
@@ -81,25 +79,33 @@ contract WormholeEncoderTest is Test {
         );
     }
 
-    function testEncodeCallerNotSenderHub() public {
+    function testEncodeAnyCaller() public {
+        wormhole.setMessageFee(MESSAGE_FEE);
+
         MultichainAction memory action;
         action.chainId = CHAIN_ID;
-        action.calls = new Call[](0);
+        action.calls = new Call[](1);
+        action.calls[0] = Call({target: callTargetA, value: 0, data: CALL_DATA});
+
+        vm.prank(senderHub);
+        Call[] memory senderHubBridgeCalls = encoder.encode(receiverHub, action);
 
         vm.prank(bob);
-        vm.expectRevert(IEncoder.NotSenderHub.selector);
-        encoder.encode(receiverHub, action);
+        Call[] memory bobBridgeCalls = encoder.encode(receiverHub, action);
+
+        assertEq(bobBridgeCalls.length, 1);
+        assertEq(bobBridgeCalls[0].target, senderHubBridgeCalls[0].target);
+        assertEq(bobBridgeCalls[0].value, senderHubBridgeCalls[0].value);
+        assertEq(bobBridgeCalls[0].data, senderHubBridgeCalls[0].data);
     }
 
-    function testEncodeWormholeNonceFieldZero() public {
+    function testEncodeWormholeNonceFieldZero() public view {
         MultichainAction memory action;
         action.chainId = CHAIN_ID;
         action.calls = new Call[](0);
 
-        vm.prank(senderHub);
         encoder.encode(receiverHub, action);
 
-        vm.prank(senderHub);
         Call[] memory bridgeCalls = encoder.encode(receiverHub, action);
 
         assertEq(
@@ -111,16 +117,14 @@ contract WormholeEncoderTest is Test {
         );
     }
 
-    function testEncodeDeterministic() public {
+    function testEncodeDeterministic() public view {
         MultichainAction memory action;
         action.chainId = CHAIN_ID;
         action.calls = new Call[](1);
         action.calls[0] = Call({target: callTargetA, value: 0, data: CALL_DATA});
 
-        vm.prank(senderHub);
         Call[] memory firstBridgeCalls = encoder.encode(receiverHub, action);
 
-        vm.prank(senderHub);
         Call[] memory secondBridgeCalls = encoder.encode(receiverHub, action);
 
         assertEq(firstBridgeCalls[0].target, secondBridgeCalls[0].target);
@@ -128,7 +132,7 @@ contract WormholeEncoderTest is Test {
         assertEq(firstBridgeCalls[0].data, secondBridgeCalls[0].data);
     }
 
-    function testEncodeChainIdInPayload() public {
+    function testEncodeChainIdInPayload() public view {
         MultichainAction memory actionA;
         actionA.chainId = CHAIN_ID;
         actionA.calls = new Call[](0);
@@ -137,10 +141,8 @@ contract WormholeEncoderTest is Test {
         actionB.chainId = OTHER_CHAIN_ID;
         actionB.calls = new Call[](0);
 
-        vm.prank(senderHub);
         Call[] memory bridgeCallsA = encoder.encode(receiverHub, actionA);
 
-        vm.prank(senderHub);
         Call[] memory bridgeCallsB = encoder.encode(receiverHub, actionB);
 
         assertEq(
@@ -166,7 +168,6 @@ contract WormholeEncoderTest is Test {
         action.chainId = CHAIN_ID;
         action.calls = new Call[](0);
 
-        vm.prank(senderHub);
         Call[] memory bridgeCalls = encoder.encode(receiverHub, action);
 
         assertEq(bridgeCalls[0].value, MESSAGE_FEE);
@@ -182,7 +183,6 @@ contract WormholeEncoderTest is Test {
         action.calls[1] = Call({target: callTargetB, value: 0, data: SECOND_DATA});
         action.calls[2] = Call({target: callTargetC, value: 0, data: ""});
 
-        vm.prank(senderHub);
         Call[] memory bridgeCalls = encoder.encode(receiverHub, action);
 
         assertEq(bridgeCalls[0].value, MESSAGE_FEE);
@@ -195,13 +195,12 @@ contract WormholeEncoderTest is Test {
         );
     }
 
-    function testEncodeLargeChainId() public {
+    function testEncodeLargeChainId() public view {
         MultichainAction memory action;
         action.chainId = LARGE_CHAIN_ID;
         action.calls = new Call[](1);
         action.calls[0] = Call({target: callTargetA, value: 0, data: CALL_DATA});
 
-        vm.prank(senderHub);
         Call[] memory bridgeCalls = encoder.encode(receiverHub, action);
 
         assertTrue(action.chainId > type(uint16).max);
@@ -222,22 +221,19 @@ contract WormholeEncoderTest is Test {
         action.calls = new Call[](1);
         action.calls[0] = Call({target: callTargetA, value: 0, data: CALL_DATA});
 
-        vm.prank(senderHub);
         Call[] memory bridgeCalls = encoder.encode(receiverHub, action);
 
         assertEq(bridgeCalls[0].value, 0);
     }
 
-    function testEncodeReceiverHubIgnored() public {
+    function testEncodeReceiverHubIgnored() public view {
         MultichainAction memory action;
         action.chainId = CHAIN_ID;
         action.calls = new Call[](1);
         action.calls[0] = Call({target: callTargetA, value: 0, data: CALL_DATA});
 
-        vm.prank(senderHub);
         Call[] memory withZero = encoder.encode(address(0x00), action);
 
-        vm.prank(senderHub);
         Call[] memory withAddress = encoder.encode(otherReceiverHub, action);
 
         assertEq(withZero[0].target, withAddress[0].target);
@@ -264,7 +260,6 @@ contract WormholeEncoderTest is Test {
         action.calls = new Call[](1);
         action.calls[0] = Call({target: callTargetA, value: FIRST_VALUE, data: CALL_DATA});
 
-        vm.prank(senderHub);
         vm.expectRevert(IEncoder.InvalidCallValue.selector);
         encoder.encode(receiverHub, action);
     }
@@ -277,7 +272,6 @@ contract WormholeEncoderTest is Test {
         action.calls[1] = Call({target: callTargetB, value: 0, data: SECOND_DATA});
         action.calls[2] = Call({target: callTargetC, value: THIRD_VALUE, data: ""});
 
-        vm.prank(senderHub);
         vm.expectRevert(IEncoder.InvalidCallValue.selector);
         encoder.encode(receiverHub, action);
     }
@@ -290,7 +284,6 @@ contract WormholeEncoderTest is Test {
         action.calls[1] = Call({target: callTargetB, value: SECOND_VALUE, data: SECOND_DATA});
         action.calls[2] = Call({target: callTargetC, value: 0, data: ""});
 
-        vm.prank(senderHub);
         vm.expectRevert(IEncoder.InvalidCallValue.selector);
         encoder.encode(receiverHub, action);
     }
@@ -305,25 +298,13 @@ contract WormholeEncoderTest is Test {
         action.calls[1] = Call({target: callTargetB, value: 0, data: SECOND_DATA});
         action.calls[2] = Call({target: callTargetC, value: 0, data: ""});
 
-        vm.prank(senderHub);
         Call[] memory bridgeCalls = encoder.encode(receiverHub, action);
 
         assertEq(bridgeCalls[0].value, MESSAGE_FEE);
     }
 
-    function testEncodeCheckOrderCallerBeforeCallValue() public {
-        MultichainAction memory action;
-        action.chainId = CHAIN_ID;
-        action.calls = new Call[](1);
-        action.calls[0] = Call({target: callTargetA, value: FIRST_VALUE, data: CALL_DATA});
-
-        vm.prank(bob);
-        vm.expectRevert(IEncoder.NotSenderHub.selector);
-        encoder.encode(receiverHub, action);
-    }
-
     function testEncodeWormholeNotAContract() public {
-        WormholeEncoder eoaWormholeEncoder = new WormholeEncoder(wormholeEoa, senderHub);
+        WormholeEncoder eoaWormholeEncoder = new WormholeEncoder(wormholeEoa);
 
         MultichainAction memory action;
         action.chainId = CHAIN_ID;
@@ -331,7 +312,6 @@ contract WormholeEncoderTest is Test {
 
         assertEq(wormholeEoa.code.length, 0);
 
-        vm.prank(senderHub);
         (bool success, bytes memory returnData) = address(eoaWormholeEncoder)
             .call(abi.encodeCall(WormholeEncoder.encode, (receiverHub, action)));
 

@@ -110,7 +110,7 @@ abstract contract WormholeIntegrationTest is Test {
 
         vm.startPrank(admin);
         senderHub = new SenderHub();
-        encoder = new WormholeEncoder(MAINNET_WORMHOLE, address(senderHub));
+        encoder = new WormholeEncoder(MAINNET_WORMHOLE);
         vm.stopPrank();
 
         vm.selectFork(l2Fork);
@@ -993,7 +993,7 @@ contract WormholeMultichainTest is Test {
 
         vm.startPrank(admin);
         senderHub = new SenderHub();
-        encoder = new WormholeEncoder(MAINNET_WORMHOLE, address(senderHub));
+        encoder = new WormholeEncoder(MAINNET_WORMHOLE);
         vm.stopPrank();
 
         remotes.push();

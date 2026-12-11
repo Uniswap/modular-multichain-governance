@@ -11,7 +11,6 @@ import {MockWormhole} from "test/mocks/MockWormhole.sol";
 
 contract WormholeEncoderFuzzTest is Test {
     function testFuzzEncode(
-        address senderHub,
         address receiverHub,
         uint256 chainId,
         uint256 messageFee,
@@ -23,7 +22,7 @@ contract WormholeEncoderFuzzTest is Test {
         MockWormhole wormhole = new MockWormhole();
         wormhole.setMessageFee(messageFee);
 
-        WormholeEncoder encoder = new WormholeEncoder(address(wormhole), senderHub);
+        WormholeEncoder encoder = new WormholeEncoder(address(wormhole));
 
         MultichainAction memory action;
         action.chainId = chainId;
@@ -33,7 +32,6 @@ contract WormholeEncoderFuzzTest is Test {
             action.calls[i] = Call({target: vm.addr(i + 1), value: 0, data: abi.encode(i)});
         }
 
-        vm.prank(senderHub);
         Call[] memory bridgeCalls = encoder.encode(receiverHub, action);
 
         assertEq(bridgeCalls.length, 1);
@@ -48,7 +46,6 @@ contract WormholeEncoderFuzzTest is Test {
     }
 
     function testFuzzEncodeDeterministic(
-        address senderHub,
         address receiverHub,
         address otherReceiverHub,
         uint256 chainId,
@@ -57,7 +54,7 @@ contract WormholeEncoderFuzzTest is Test {
         callCount = bound(callCount, 0, 8);
 
         MockWormhole wormhole = new MockWormhole();
-        WormholeEncoder encoder = new WormholeEncoder(address(wormhole), senderHub);
+        WormholeEncoder encoder = new WormholeEncoder(address(wormhole));
 
         MultichainAction memory action;
         action.chainId = chainId;
@@ -67,17 +64,14 @@ contract WormholeEncoderFuzzTest is Test {
             action.calls[i] = Call({target: vm.addr(i + 1), value: 0, data: abi.encode(i)});
         }
 
-        vm.prank(senderHub);
         Call[] memory firstBridgeCalls = encoder.encode(receiverHub, action);
 
-        vm.prank(senderHub);
         Call[] memory secondBridgeCalls = encoder.encode(otherReceiverHub, action);
 
         assertEq(abi.encode(firstBridgeCalls), abi.encode(secondBridgeCalls));
     }
 
     function testFuzzEncodeInvalidCallValue(
-        address senderHub,
         address receiverHub,
         uint256 chainId,
         uint256 callCount,
@@ -90,7 +84,7 @@ contract WormholeEncoderFuzzTest is Test {
 
         MockWormhole wormhole = new MockWormhole();
 
-        WormholeEncoder encoder = new WormholeEncoder(address(wormhole), senderHub);
+        WormholeEncoder encoder = new WormholeEncoder(address(wormhole));
 
         MultichainAction memory action;
         action.chainId = chainId;
@@ -101,39 +95,40 @@ contract WormholeEncoderFuzzTest is Test {
             });
         }
 
-        vm.prank(senderHub);
         vm.expectRevert(IEncoder.InvalidCallValue.selector);
         encoder.encode(receiverHub, action);
     }
 
-    function testFuzzEncodeCallerNotSenderHub(
-        address senderHub,
-        address receiverHub,
+    function testFuzzEncodeAnyCaller(
         address caller,
-        bool callerIsSenderHub,
-        uint256 chainId
+        address receiverHub,
+        uint256 chainId,
+        uint256 messageFee,
+        uint256 callCount
     ) public {
-        if (callerIsSenderHub) caller = senderHub;
-        else if (caller == senderHub) caller = address(uint160(caller) ^ 1);
+        vm.assume(caller != VM_ADDRESS);
 
-        vm.assume(senderHub != VM_ADDRESS && caller != VM_ADDRESS);
+        messageFee = bound(messageFee, 0, 100 ether);
+        callCount = bound(callCount, 0, 8);
 
         MockWormhole wormhole = new MockWormhole();
-        WormholeEncoder encoder = new WormholeEncoder(address(wormhole), senderHub);
+        wormhole.setMessageFee(messageFee);
+
+        WormholeEncoder encoder = new WormholeEncoder(address(wormhole));
 
         MultichainAction memory action;
         action.chainId = chainId;
-        action.calls = new Call[](0);
+        action.calls = new Call[](callCount);
+
+        for (uint256 i; i < callCount; i++) {
+            action.calls[i] = Call({target: vm.addr(i + 1), value: 0, data: abi.encode(i)});
+        }
+
+        Call[] memory expectedBridgeCalls = encoder.encode(receiverHub, action);
 
         vm.prank(caller);
-        (bool success, bytes memory returnData) =
-            address(encoder).call(abi.encodeCall(WormholeEncoder.encode, (receiverHub, action)));
+        Call[] memory bridgeCalls = encoder.encode(receiverHub, action);
 
-        if (caller == senderHub) {
-            assertTrue(success);
-        } else {
-            assertFalse(success);
-            assertEq(returnData, abi.encodeWithSelector(IEncoder.NotSenderHub.selector));
-        }
+        assertEq(abi.encode(bridgeCalls), abi.encode(expectedBridgeCalls));
     }
 }
