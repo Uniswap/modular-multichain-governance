@@ -37,6 +37,9 @@ address constant ARBITRUM_ONE_POOL_MANAGER = 0x360E68faCcca8cA495c1B759Fd9EEe466
 ///         one Arbitrum Orbit chain, then relays the retryable ticket to a ReceiverHub on a fork of
 ///         that chain. Run once per chain by the contracts below.
 abstract contract InboxIntegrationTest is Test {
+    uint256 internal constant MESSAGE_TIMEOUT = 14 days;
+
+    uint256 internal deadline;
     SenderHub internal senderHub;
     InboxEncoder internal encoder;
     ReceiverHub internal receiverHub;
@@ -76,7 +79,7 @@ abstract contract InboxIntegrationTest is Test {
     uint256 internal constant TICKET_HEADER_LENGTH = 288;
 
     // Most call data one call can carry, a multiple of 32 bytes, as `doc/arbitrum-orbit.md` derives.
-    uint256 internal constant MAX_CALL_DATA_LENGTH = 117_280;
+    uint256 internal constant MAX_CALL_DATA_LENGTH = 117_248;
 
     uint256 internal constant FUNDING = 10 ether;
     uint256 internal constant FIRST_VALUE = 1 ether;
@@ -111,8 +114,12 @@ abstract contract InboxIntegrationTest is Test {
         // inside isolated calls unless a test has set it, so set it to the forked block's.
         vm.fee(block.basefee);
 
+        // Every message the tests send leaves at the pinned mainnet block, so it carries this
+        // deadline.
+        deadline = block.timestamp + MESSAGE_TIMEOUT;
+
         vm.startPrank(admin);
-        senderHub = new SenderHub();
+        senderHub = new SenderHub(MESSAGE_TIMEOUT);
         encoder = new InboxEncoder(TIMELOCK);
         vm.stopPrank();
 
@@ -154,7 +161,10 @@ abstract contract InboxIntegrationTest is Test {
         bytes32 messageHash = keccak256(
             abi.encode(
                 MultichainMessage({
-                    chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+                    chainId: L2_CHAIN_ID,
+                    receiverHub: address(receiverHub),
+                    deadline: deadline,
+                    calls: calls
                 })
             )
         );
@@ -163,7 +173,10 @@ abstract contract InboxIntegrationTest is Test {
             IArbitrumCalls.arbitrumCall,
             (abi.encode(
                     MultichainMessage({
-                        chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+                        chainId: L2_CHAIN_ID,
+                        receiverHub: address(receiverHub),
+                        deadline: deadline,
+                        calls: calls
                     })
                 ))
         );
@@ -219,7 +232,11 @@ abstract contract InboxIntegrationTest is Test {
 
         vm.expectEmit(address(receiverHub));
         emit IReceiverHub.MultichainMessageReceived(
-            IArbitrumCalls.arbitrumCall.selector, messageHash, aliasedSenderHub, address(decoder)
+            IArbitrumCalls.arbitrumCall.selector,
+            messageHash,
+            IReceiverHub.CallsMade.selector,
+            aliasedSenderHub,
+            address(decoder)
         );
 
         (bool success, bytes memory returnData) = ArbitrumRelayer.relay(tickets[0]);
@@ -297,6 +314,39 @@ abstract contract InboxIntegrationTest is Test {
         assertEq(address(receiverHub).balance, 0);
         assertEq(ArbitrumRelayer.escrow(tickets[0]).balance, 0);
         assertEq(aliasedSenderHub.balance, aliasedBalanceBefore);
+    }
+
+    function testRelayExpiredKeepsValue() public {
+        Call[] memory calls = new Call[](2);
+        calls[0] = Call({target: address(target), value: FIRST_VALUE, data: FIRST_DATA});
+        calls[1] = Call({target: address(target), value: SECOND_VALUE, data: SECOND_DATA});
+
+        MultichainAction[] memory actions = new MultichainAction[](1);
+        actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: calls});
+
+        vm.recordLogs();
+
+        vm.prank(admin);
+        senderHub.sendMultichainActions{value: FIRST_VALUE + SECOND_VALUE + GAS_VALUE}(actions);
+
+        ArbitrumRelayer.Ticket[] memory tickets =
+            ArbitrumRelayer.tickets(vm.getRecordedLogs(), INBOX);
+
+        assertEq(tickets.length, 1);
+
+        vm.selectFork(l2Fork);
+
+        // The ticket is redeemed after the message's deadline, on the remote chain's clock.
+        vm.warp(deadline + 1);
+
+        (bool success,) = ArbitrumRelayer.relay(tickets[0]);
+
+        // The Receiver Hub makes none of the calls but succeeds, so the ticket's call value
+        // reaches the Receiver Hub instead of staying in escrow.
+        assertTrue(success);
+        assertEq(target.callCount(), 0);
+        assertEq(address(receiverHub).balance, FIRST_VALUE + SECOND_VALUE);
+        assertEq(ArbitrumRelayer.escrow(tickets[0]).balance, 0);
     }
 
     function testSendProtocolCall() public {
@@ -418,6 +468,7 @@ abstract contract InboxIntegrationTest is Test {
                                 MultichainMessage({
                                     chainId: L2_CHAIN_ID,
                                     receiverHub: address(receiverHub),
+                                    deadline: deadline,
                                     calls: calls
                                 })
                             ))
@@ -470,7 +521,10 @@ abstract contract InboxIntegrationTest is Test {
                 IArbitrumCalls.arbitrumCall,
                 (abi.encode(
                         MultichainMessage({
-                            chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+                            chainId: L2_CHAIN_ID,
+                            receiverHub: address(receiverHub),
+                            deadline: deadline,
+                            calls: calls
                         })
                     ))
             )
@@ -512,7 +566,10 @@ abstract contract InboxIntegrationTest is Test {
         bytes32 messageHash = keccak256(
             abi.encode(
                 MultichainMessage({
-                    chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+                    chainId: L2_CHAIN_ID,
+                    receiverHub: address(receiverHub),
+                    deadline: deadline,
+                    calls: calls
                 })
             )
         );
@@ -552,7 +609,11 @@ abstract contract InboxIntegrationTest is Test {
 
         vm.expectEmit(address(receiverHub));
         emit IReceiverHub.MultichainMessageReceived(
-            IArbitrumCalls.arbitrumCall.selector, messageHash, aliasedSenderHub, address(decoder)
+            IArbitrumCalls.arbitrumCall.selector,
+            messageHash,
+            IReceiverHub.CallsMade.selector,
+            aliasedSenderHub,
+            address(decoder)
         );
 
         (success, returnData) = ArbitrumRelayer.redeem(tickets[0], GAS_LIMIT);
@@ -674,7 +735,10 @@ abstract contract InboxIntegrationTest is Test {
             IArbitrumCalls.arbitrumCall,
             (abi.encode(
                     MultichainMessage({
-                        chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+                        chainId: L2_CHAIN_ID,
+                        receiverHub: address(receiverHub),
+                        deadline: deadline,
+                        calls: calls
                     })
                 ))
         );
@@ -735,7 +799,10 @@ abstract contract InboxIntegrationTest is Test {
             IArbitrumCalls.arbitrumCall,
             (abi.encode(
                     MultichainMessage({
-                        chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+                        chainId: L2_CHAIN_ID,
+                        receiverHub: address(receiverHub),
+                        deadline: deadline,
+                        calls: calls
                     })
                 ))
         );
@@ -777,7 +844,10 @@ abstract contract InboxIntegrationTest is Test {
             IArbitrumCalls.arbitrumCall,
             (abi.encode(
                     MultichainMessage({
-                        chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+                        chainId: L2_CHAIN_ID,
+                        receiverHub: address(receiverHub),
+                        deadline: deadline,
+                        calls: calls
                     })
                 ))
         );
@@ -818,7 +888,10 @@ abstract contract InboxIntegrationTest is Test {
             IArbitrumCalls.arbitrumCall,
             (abi.encode(
                     MultichainMessage({
-                        chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+                        chainId: L2_CHAIN_ID,
+                        receiverHub: address(receiverHub),
+                        deadline: deadline,
+                        calls: calls
                     })
                 ))
         );
@@ -850,7 +923,10 @@ abstract contract InboxIntegrationTest is Test {
 
         bytes memory message = abi.encode(
             MultichainMessage({
-                chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+                chainId: L2_CHAIN_ID,
+                receiverHub: address(receiverHub),
+                deadline: deadline,
+                calls: calls
             })
         );
 
@@ -889,7 +965,10 @@ abstract contract InboxIntegrationTest is Test {
 
         bytes memory message = abi.encode(
             MultichainMessage({
-                chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+                chainId: L2_CHAIN_ID,
+                receiverHub: address(receiverHub),
+                deadline: deadline,
+                calls: calls
             })
         );
 
@@ -955,7 +1034,10 @@ abstract contract InboxIntegrationTest is Test {
             IArbitrumCalls.arbitrumCall,
             (abi.encode(
                     MultichainMessage({
-                        chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+                        chainId: L2_CHAIN_ID,
+                        receiverHub: address(receiverHub),
+                        deadline: deadline,
+                        calls: calls
                     })
                 ))
         );
@@ -1009,7 +1091,10 @@ abstract contract InboxIntegrationTest is Test {
             IArbitrumCalls.arbitrumCall,
             (abi.encode(
                     MultichainMessage({
-                        chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+                        chainId: L2_CHAIN_ID,
+                        receiverHub: address(receiverHub),
+                        deadline: deadline,
+                        calls: calls
                     })
                 ))
         );

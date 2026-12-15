@@ -12,9 +12,6 @@ contract WormholeDecoder is IDecoder {
     /// @notice Wormhole-defined chain Id for Ethereum.
     uint16 constant ETH_WORMHOLE_CHAIN_ID = 2;
 
-    /// @notice Message timeout.
-    uint256 constant MSG_TIMEOUT = 14 days;
-
     /// @notice Sender Hub on Ethereum.
     address public immutable SENDER_HUB;
 
@@ -61,7 +58,6 @@ contract WormholeDecoder is IDecoder {
         require(valid, WormholeError.ParseVerifyVM(reason));
         require(SENDER_HUB == address(uint160(uint256(vm.emitterAddress))), NotFromSenderHub());
         require(vm.emitterChainId == ETH_WORMHOLE_CHAIN_ID, WormholeError.NotFromEthereum());
-        require(vm.timestamp + MSG_TIMEOUT >= block.timestamp, WormholeError.Expired());
 
         require(!consumed[vm.hash], WormholeError.AlreadyConsumed());
 

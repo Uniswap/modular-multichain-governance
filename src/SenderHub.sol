@@ -12,11 +12,22 @@ import {MultichainMessage} from "src/types/MultichainMessage.sol";
 /// @notice Receives an array of MultichainAction's from governance, dispatches encoders, and sends
 ///         multichain actions to bridges based on each action's target chain Id.
 contract SenderHub is Owned(msg.sender), ISenderHub {
+    // TODO: decide with the team whether the timeout gets an owner-only setter instead of being
+    // immutable.
+    /// @inheritdoc ISenderHub
+    uint256 public immutable MESSAGE_TIMEOUT;
+
     /// @inheritdoc ISenderHub
     mapping(uint256 chainId => address) public encoders;
 
     /// @inheritdoc ISenderHub
     mapping(uint256 chainId => address) public receiverHubs;
+
+    constructor(uint256 messageTimeout) {
+        require(messageTimeout != 0, InvalidMessageTimeout());
+
+        MESSAGE_TIMEOUT = messageTimeout;
+    }
 
     /// @inheritdoc ISenderHub
     function setEncoder(uint256 chainId, address encoder) public onlyOwner {
@@ -62,7 +73,12 @@ contract SenderHub is Owned(msg.sender), ISenderHub {
                 }
 
                 bytes memory multichainMessage = abi.encode(
-                    MultichainMessage({chainId: chainId, receiverHub: receiverHub, calls: calls})
+                    MultichainMessage({
+                        chainId: chainId,
+                        receiverHub: receiverHub,
+                        deadline: block.timestamp + MESSAGE_TIMEOUT,
+                        calls: calls
+                    })
                 );
                 messageHash = keccak256(multichainMessage);
 

@@ -44,7 +44,6 @@ and the whole transaction reverts with `CallFail` if one fails.
 | The core verifies the Verifiable Message  | `ParseVerifyVM`                       |
 | `vm.emitterAddress` is the `SenderHub`    | `NotFromSenderHub`                    |
 | `vm.emitterChainId` is Ethereum's         | `NotFromEthereum`                     |
-| `vm.timestamp` is at most 14 days old     | `Expired`                             |
 | `vm.hash` has not been consumed           | `AlreadyConsumed`                     |
 
 ## Bridge Abstraction
@@ -62,7 +61,7 @@ about it. The sections below add only what the table cannot hold.
 | Value              | Not carried                               | Encoder reverts with `InvalidCallValue`            |
 | Sequencing         | Sequence per emitter, not enforced        | Not enforced                                       |
 | Replay Protection  | None                                      | Decoder consumes each message hash                 |
-| Expiry             | Never                                     | Decoder rejects a message after 14 days            |
+| Expiry             | Never                                     | `ReceiverHub` skips the calls after the deadline   |
 | Retries            | None, a failed relay reverts              | Relay again, the hash is consumed only on success  |
 
 ### Encoding Mechanism
@@ -88,7 +87,7 @@ around the payload:
 | Header (a version, a guardian set index and a signature count)                          |   `6` |
 | Signatures (thirteen, 66 bytes each)                                                    | `858` |
 | Body before the payload                                                                 |  `51` |
-| ABI encoding of a `MultichainMessage` of one call, before its calldata                  | `320` |
+| ABI encoding of a `MultichainMessage` of one call, before its calldata                  | `352` |
 
 ### Authentication
 
@@ -129,7 +128,7 @@ send, as the message carries no gas limit. See [Gas Estimation](./gas-estimation
 calls of an action.
 
 > Note: The module does not use Wormhole's relayer contracts, so no one is paid to relay. A message
-> waits until someone submits it, and after 14 days it can no longer be executed.
+> waits until someone submits it, and after its `deadline` a relay makes none of its calls.
 
 ### Sequencing and Replay Protection
 
@@ -144,19 +143,22 @@ calls of an action.
 
 > Note: The `consumed` mapping lives in the decoder, and a new `WormholeDecoder` starts with it
 > empty. Registering a replacement on the `ReceiverHub` lets anyone execute again every action sent
-> to that `ReceiverHub` in the 14 days before.
+> to that `ReceiverHub` whose `deadline` has not passed.
 
 ### Expiry
 
-The decoder reverts with `Expired` once the target chain's `block.timestamp` is more than 14 days
-past `vm.timestamp`, the timestamp of the L1 block that published the message. The guardians sign
-that timestamp, so signing again does not renew it. An expired action has to be sent again from
-L1.
+The decoder sets no expiry. The `ReceiverHub` makes none of the calls of a message past its
+`deadline`, which the `SenderHub` sets from the timestamp of the L1 block that sent it, and the
+relay succeeds. The guardians sign the payload, which holds the deadline, so signing again does not
+renew it. The decoder marks the message's hash as consumed, so it cannot be relayed again. An
+expired action has to be sent again from L1.
 
-A rotation of the guardian set voids Verifiable Messages sooner than that. The core accepts the
-replaced set's signatures for another `86_400` seconds, then rejects them with
-`ParseVerifyVM("guardian set has expired")`. The message itself is not void. Once the new set signs
-it, it has the same hash and can be executed within the same 14 days.
+A rotation of the guardian set can void a Verifiable Message before its `deadline`. The core
+accepts the replaced set's signatures for another `86_400` seconds after the rotation, then rejects
+them with `ParseVerifyVM("guardian set has expired")`. That comes before the `deadline` only if more
+than `86_400` seconds remain until the `deadline` at the rotation. The message itself is not void.
+Once the new set signs it, it has the same hash, and the `ReceiverHub` makes its calls if it is
+relayed at or before the same `deadline`.
 
 ### Retries
 
@@ -168,7 +170,6 @@ records the failure, and anyone can retry by calling `wormholeCall` again.
 | A call in the action reverts                  | `wormholeCall` once the call can succeed       |
 | The relay is submitted with too little gas    | `wormholeCall` with enough gas                 |
 | The Verifiable Message does not verify        | `wormholeCall` with a valid Verifiable Message |
-| The message is older than 14 days             | None, send the action again from L1            |
 | The message is not from the `SenderHub` on L1 | None, the decoder rejects it every time        |
 | The message is for another chain              | None on this chain                             |
 | The message is for another `ReceiverHub`      | None at this `ReceiverHub`                     |
@@ -201,6 +202,4 @@ records the failure, and anyone can retry by calling `wormholeCall` again.
   (`NotToReceiverHub`). It can only be executed by the `ReceiverHub` it is bound to, on the chain
   it is bound to.
 - The message was already executed (`AlreadyConsumed`).
-- The message is older than 14 days (`Expired`). No retry can succeed, and the action must be sent
-  again from L1.
-- No one relays the message. Nothing is executed, and after 14 days nothing can be.
+- No one relays the message. Nothing is executed, and after its `deadline` nothing can be.

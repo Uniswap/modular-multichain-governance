@@ -133,10 +133,14 @@ contract ReceiverHubFuzzTest is Test {
             keccak256(
                 abi.encode(
                     MultichainMessage({
-                        chainId: block.chainid, receiverHub: address(receiverHub), calls: calls
+                        chainId: block.chainid,
+                        receiverHub: address(receiverHub),
+                        deadline: type(uint256).max,
+                        calls: calls
                     })
                 )
             ),
+            IReceiverHub.CallsMade.selector,
             caller,
             address(decoder)
         );
@@ -153,6 +157,49 @@ contract ReceiverHubFuzzTest is Test {
         for (uint256 i; i < callCount; i++) {
             assertEq(target.dataAt(i), abi.encode(i));
         }
+    }
+
+    function testFuzzFallbackDeadline(uint256 deadline, uint256 timestamp) public {
+        timestamp = bound(timestamp, 0, type(uint64).max);
+
+        vm.prank(admin);
+        ReceiverHub receiverHub = new ReceiverHub();
+
+        MockDecoder decoder = new MockDecoder();
+        MockTarget target = new MockTarget();
+
+        vm.prank(admin);
+        receiverHub.setDecoder(DECODER_SELECTOR, address(decoder));
+
+        Call[] memory calls = new Call[](1);
+        calls[0] = Call({target: address(target), value: 0, data: abi.encode(deadline)});
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({
+                chainId: block.chainid,
+                receiverHub: address(receiverHub),
+                deadline: deadline,
+                calls: calls
+            })
+        );
+        decoder.setReturnMultichainMessage(multichainMessage);
+
+        vm.warp(timestamp);
+
+        bool expired = timestamp > deadline;
+
+        vm.expectEmit(address(receiverHub));
+        emit IReceiverHub.MultichainMessageReceived(
+            DECODER_SELECTOR,
+            keccak256(multichainMessage),
+            expired ? bytes32(IReceiverHub.Expired.selector) : IReceiverHub.CallsMade.selector,
+            address(this),
+            address(decoder)
+        );
+
+        (bool success,) = address(receiverHub).call(abi.encodePacked(DECODER_SELECTOR));
+
+        assertTrue(success);
+        assertEq(target.callCount(), expired ? 0 : 1);
     }
 
     function testFuzzFallbackDestination(
@@ -186,7 +233,12 @@ contract ReceiverHubFuzzTest is Test {
         calls[0] = Call({target: address(target), value: 0, data: abi.encode(chainId)});
         decoder.setReturnMultichainMessage(
             abi.encode(
-                MultichainMessage({chainId: chainId, receiverHub: boundReceiverHub, calls: calls})
+                MultichainMessage({
+                    chainId: chainId,
+                    receiverHub: boundReceiverHub,
+                    deadline: type(uint256).max,
+                    calls: calls
+                })
             )
         );
 

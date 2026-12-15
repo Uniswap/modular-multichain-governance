@@ -29,7 +29,9 @@ contract FxEncoderFuzzTest is Test {
             calls[i] = Call({target: vm.addr(i + 1), value: 0, data: abi.encode(i)});
         }
         bytes memory multichainMessage = abi.encode(
-            MultichainMessage({chainId: chainId, receiverHub: receiverHub, calls: calls})
+            MultichainMessage({
+                chainId: chainId, receiverHub: receiverHub, deadline: block.timestamp, calls: calls
+            })
         );
 
         Call[] memory bridgeCalls = encoder.encode(chainId, receiverHub, 0, multichainMessage);
@@ -99,12 +101,17 @@ contract FxEncoderFuzzTest is Test {
             calls[i] = Call({target: vm.addr(i + 1), value: 0, data: new bytes(dataLength)});
         }
         bytes memory multichainMessage = abi.encode(
-            MultichainMessage({chainId: CHAIN_ID, receiverHub: fixedReceiverHub, calls: calls})
+            MultichainMessage({
+                chainId: CHAIN_ID,
+                receiverHub: fixedReceiverHub,
+                deadline: block.timestamp,
+                calls: calls
+            })
         );
 
-        // The state sync is 288 bytes without calls, and each call adds 160 bytes and its data,
+        // The state sync is 320 bytes without calls, and each call adds 160 bytes and its data,
         // padded to a word.
-        uint256 stateSyncSize = 288 + (callCount * (160 + ((dataLength + 31) / 32) * 32));
+        uint256 stateSyncSize = 320 + (callCount * (160 + ((dataLength + 31) / 32) * 32));
 
         assertEq(
             abi.encode(address(this), fixedReceiverHub, multichainMessage).length, stateSyncSize
@@ -135,7 +142,12 @@ contract FxEncoderFuzzTest is Test {
             calls[i] = Call({target: vm.addr(i + 1), value: 0, data: abi.encode(i)});
         }
         bytes memory multichainMessage = abi.encode(
-            MultichainMessage({chainId: CHAIN_ID, receiverHub: fixedReceiverHub, calls: calls})
+            MultichainMessage({
+                chainId: CHAIN_ID,
+                receiverHub: fixedReceiverHub,
+                deadline: block.timestamp,
+                calls: calls
+            })
         );
 
         vm.expectRevert(IEncoder.InvalidCallValue.selector);

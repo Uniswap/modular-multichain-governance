@@ -119,7 +119,9 @@ contract InboxEncoderFuzzTest is Test {
         }
 
         bytes memory multichainMessage = abi.encode(
-            MultichainMessage({chainId: chainId, receiverHub: receiverHub, calls: calls})
+            MultichainMessage({
+                chainId: chainId, receiverHub: receiverHub, deadline: block.timestamp, calls: calls
+            })
         );
 
         Call[] memory bridgeCalls =
@@ -204,7 +206,9 @@ contract InboxEncoderFuzzTest is Test {
         }
 
         bytes memory multichainMessage = abi.encode(
-            MultichainMessage({chainId: chainId, receiverHub: receiverHub, calls: calls})
+            MultichainMessage({
+                chainId: chainId, receiverHub: receiverHub, deadline: block.timestamp, calls: calls
+            })
         );
 
         assertEq(encoder.inboxes(chainId), address(0x00));

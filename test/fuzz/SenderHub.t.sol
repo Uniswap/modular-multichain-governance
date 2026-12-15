@@ -11,6 +11,7 @@ import {MockEncoder} from "test/mocks/MockEncoder.sol";
 import {MockTarget} from "test/mocks/MockTarget.sol";
 
 contract SenderHubFuzzTest is Test {
+    uint256 internal constant MESSAGE_TIMEOUT = 14 days;
     address internal admin = vm.addr(100);
     address internal fixedReceiverHub = vm.addr(101);
 
@@ -29,7 +30,7 @@ contract SenderHubFuzzTest is Test {
         vm.assume(owner != VM_ADDRESS && caller != VM_ADDRESS);
 
         vm.prank(owner);
-        SenderHub senderHub = new SenderHub();
+        SenderHub senderHub = new SenderHub(MESSAGE_TIMEOUT);
 
         assertEq(senderHub.owner(), owner);
 
@@ -63,7 +64,7 @@ contract SenderHubFuzzTest is Test {
         vm.assume(owner != VM_ADDRESS && caller != VM_ADDRESS);
 
         vm.prank(owner);
-        SenderHub senderHub = new SenderHub();
+        SenderHub senderHub = new SenderHub(MESSAGE_TIMEOUT);
 
         if (caller == owner) {
             vm.expectEmit(address(senderHub));
@@ -99,7 +100,7 @@ contract SenderHubFuzzTest is Test {
         value = bound(value, 0, 100 ether);
 
         vm.prank(owner);
-        SenderHub senderHub = new SenderHub();
+        SenderHub senderHub = new SenderHub(MESSAGE_TIMEOUT);
 
         MockEncoder encoder = new MockEncoder();
         MockTarget bridge = new MockTarget();
@@ -151,7 +152,7 @@ contract SenderHubFuzzTest is Test {
         uint256 msgValue
     ) public {
         vm.prank(admin);
-        SenderHub senderHub = new SenderHub();
+        SenderHub senderHub = new SenderHub(MESSAGE_TIMEOUT);
 
         MockEncoder encoder = new MockEncoder();
         MockTarget bridge = new MockTarget();
@@ -189,7 +190,7 @@ contract SenderHubFuzzTest is Test {
 
     function testFuzzSendMultichainActionsReceiverHubNotSet(uint256 chainId) public {
         vm.prank(admin);
-        SenderHub senderHub = new SenderHub();
+        SenderHub senderHub = new SenderHub(MESSAGE_TIMEOUT);
 
         MockEncoder encoder = new MockEncoder();
 
@@ -205,6 +206,38 @@ contract SenderHubFuzzTest is Test {
         senderHub.sendMultichainActions(actions);
     }
 
+    function testFuzzSendMultichainActionsDeadline(uint256 messageTimeout, uint256 timestamp)
+        public
+    {
+        messageTimeout = bound(messageTimeout, 1, type(uint64).max);
+        timestamp = bound(timestamp, 0, type(uint64).max);
+
+        vm.prank(admin);
+        SenderHub senderHub = new SenderHub(messageTimeout);
+
+        MockEncoder encoder = new MockEncoder();
+
+        vm.prank(admin);
+        senderHub.setEncoder(CHAIN_ID, address(encoder));
+
+        vm.prank(admin);
+        senderHub.setReceiverHub(CHAIN_ID, fixedReceiverHub);
+
+        MultichainAction[] memory actions = new MultichainAction[](1);
+        actions[0].chainId = CHAIN_ID;
+        actions[0].calls = new Call[](0);
+
+        vm.warp(timestamp);
+
+        vm.prank(admin);
+        senderHub.sendMultichainActions(actions);
+
+        MultichainMessage memory decoded =
+            abi.decode(encoder.lastMultichainMessage(), (MultichainMessage));
+
+        assertEq(decoded.deadline, timestamp + messageTimeout);
+    }
+
     function testFuzzSendMultichainActionsEncodesMessage(
         uint256 chainId,
         uint256 callCount,
@@ -213,7 +246,7 @@ contract SenderHubFuzzTest is Test {
         callCount = bound(callCount, 0, 8);
 
         vm.prank(admin);
-        SenderHub senderHub = new SenderHub();
+        SenderHub senderHub = new SenderHub(MESSAGE_TIMEOUT);
 
         MockEncoder encoder = new MockEncoder();
 
@@ -242,6 +275,7 @@ contract SenderHubFuzzTest is Test {
                 MultichainMessage({
                     chainId: actions[0].chainId,
                     receiverHub: senderHub.receiverHubs(actions[0].chainId),
+                    deadline: block.timestamp + MESSAGE_TIMEOUT,
                     calls: actions[0].calls
                 })
             )
@@ -256,7 +290,7 @@ contract SenderHubFuzzTest is Test {
         callCount = bound(callCount, 0, 8);
 
         vm.prank(admin);
-        SenderHub senderHub = new SenderHub();
+        SenderHub senderHub = new SenderHub(MESSAGE_TIMEOUT);
 
         MockEncoder encoder = new MockEncoder();
         MockTarget bridge = new MockTarget();
@@ -288,6 +322,7 @@ contract SenderHubFuzzTest is Test {
                     MultichainMessage({
                         chainId: actions[0].chainId,
                         receiverHub: senderHub.receiverHubs(actions[0].chainId),
+                        deadline: block.timestamp + MESSAGE_TIMEOUT,
                         calls: actions[0].calls
                     })
                 )
@@ -306,7 +341,7 @@ contract SenderHubFuzzTest is Test {
         callCount = bound(callCount, 0, 8);
 
         vm.prank(admin);
-        SenderHub senderHub = new SenderHub();
+        SenderHub senderHub = new SenderHub(MESSAGE_TIMEOUT);
 
         MockEncoder encoder = new MockEncoder();
 
@@ -350,7 +385,7 @@ contract SenderHubFuzzTest is Test {
         ownerBalance = bound(ownerBalance, 0, 100 ether);
 
         vm.prank(owner);
-        SenderHub senderHub = new SenderHub();
+        SenderHub senderHub = new SenderHub(MESSAGE_TIMEOUT);
 
         MockEncoder encoder = new MockEncoder();
 
@@ -399,7 +434,7 @@ contract SenderHubFuzzTest is Test {
         value = bound(value, 1, type(uint256).max);
 
         vm.prank(admin);
-        SenderHub senderHub = new SenderHub();
+        SenderHub senderHub = new SenderHub(MESSAGE_TIMEOUT);
 
         MockEncoder encoder = new MockEncoder();
 

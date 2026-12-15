@@ -43,7 +43,12 @@ contract FxDecoderTest is Test {
         Call[] memory calls = new Call[](1);
         calls[0] = Call({target: callTargetA, value: FIRST_VALUE, data: CALL_DATA});
         bytes memory multichainMessage = abi.encode(
-            MultichainMessage({chainId: block.chainid, receiverHub: receiverHub, calls: calls})
+            MultichainMessage({
+                chainId: block.chainid,
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                calls: calls
+            })
         );
 
         vm.prank(receiverHub);
@@ -70,7 +75,10 @@ contract FxDecoderTest is Test {
     function testDecodeCallerNotReceiverHub() public {
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: block.chainid, receiverHub: receiverHub, calls: new Call[](0)
+                chainId: block.chainid,
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                calls: new Call[](0)
             })
         );
 
@@ -87,7 +95,10 @@ contract FxDecoderTest is Test {
     function testDecodeInvalidReceiverHubCaller() public {
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: block.chainid, receiverHub: receiverHub, calls: new Call[](0)
+                chainId: block.chainid,
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                calls: new Call[](0)
             })
         );
 
@@ -104,7 +115,10 @@ contract FxDecoderTest is Test {
     function testDecodeNotFromSenderHub() public {
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: block.chainid, receiverHub: receiverHub, calls: new Call[](0)
+                chainId: block.chainid,
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                calls: new Call[](0)
             })
         );
 
@@ -141,7 +155,10 @@ contract FxDecoderTest is Test {
     function testDecodeInvalidSelector() public {
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: block.chainid, receiverHub: receiverHub, calls: new Call[](0)
+                chainId: block.chainid,
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                calls: new Call[](0)
             })
         );
 
@@ -156,7 +173,12 @@ contract FxDecoderTest is Test {
         Call[] memory calls = new Call[](1);
         calls[0] = Call({target: callTargetA, value: 0, data: CALL_DATA});
         bytes memory multichainMessage = abi.encode(
-            MultichainMessage({chainId: block.chainid, receiverHub: receiverHub, calls: calls})
+            MultichainMessage({
+                chainId: block.chainid,
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                calls: calls
+            })
         );
 
         vm.prank(receiverHub);

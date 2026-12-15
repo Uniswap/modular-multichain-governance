@@ -15,6 +15,10 @@ The owner sets two addresses per target chain ID.
 
 Each chain ID has one encoder, so changing a chain's bridge means pointing it at a different one.
 
+The deployer sets `MESSAGE_TIMEOUT`, the time a message stays executable after it is sent, as the
+constructor's argument. The constructor reverts with `InvalidMessageTimeout` if it is zero, which
+would expire every message not relayed in the block that sent it.
+
 ## Sending
 
 `sendMultichainActions(actions)` is owner-only and payable. For each action it:
@@ -22,7 +26,8 @@ Each chain ID has one encoder, so changing a chain's bridge means pointing it at
 1. Looks up the encoder for `action.chainId`, and reverts with `EncoderNotSet` if there is none.
 2. Looks up `receiverHubs[chainId]`, and reverts with `ReceiverHubNotSet` if there is none.
 3. Encodes the action's calls once as a `MultichainMessage` bound to `chainId` and
-   `receiverHubs[chainId]`, and sums their values.
+   `receiverHubs[chainId]`, with `deadline` set to `block.timestamp + MESSAGE_TIMEOUT`, and sums
+   their values.
 4. Calls `encoder.encode(chainId, receiverHubs[chainId], value, multichainMessage)`, which returns a
    list of `Call`s (`target`, `value`, `data`) addressed to the bridge. Encoders carry the message
    without reading the calls.

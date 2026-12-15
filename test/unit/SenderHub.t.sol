@@ -13,6 +13,8 @@ import {MockEncoder} from "test/mocks/MockEncoder.sol";
 import {MockTarget} from "test/mocks/MockTarget.sol";
 
 contract SenderHubTest is Test {
+    uint256 internal constant MESSAGE_TIMEOUT = 14 days;
+    uint256 internal constant SEND_TIMESTAMP = 1_800_000_000;
     SenderHub internal senderHub;
     MockEncoder internal encoder;
     MockTarget internal bridge;
@@ -41,7 +43,7 @@ contract SenderHubTest is Test {
 
     function setUp() public {
         vm.prank(admin);
-        senderHub = new SenderHub();
+        senderHub = new SenderHub(MESSAGE_TIMEOUT);
 
         encoder = new MockEncoder();
         bridge = new MockTarget();
@@ -52,9 +54,16 @@ contract SenderHubTest is Test {
         emit Owned.OwnershipTransferred(address(0x00), admin);
 
         vm.prank(admin);
-        SenderHub fresh = new SenderHub();
+        SenderHub fresh = new SenderHub(MESSAGE_TIMEOUT);
 
         assertEq(fresh.owner(), admin);
+        assertEq(fresh.MESSAGE_TIMEOUT(), MESSAGE_TIMEOUT);
+    }
+
+    function testConstructorZeroMessageTimeout() public {
+        vm.prank(admin);
+        vm.expectRevert(ISenderHub.InvalidMessageTimeout.selector);
+        new SenderHub(0);
     }
 
     function testSetEncoder() public {
@@ -170,6 +179,7 @@ contract SenderHubTest is Test {
                 MultichainMessage({
                     chainId: actions[0].chainId,
                     receiverHub: senderHub.receiverHubs(actions[0].chainId),
+                    deadline: block.timestamp + MESSAGE_TIMEOUT,
                     calls: actions[0].calls
                 })
             )
@@ -193,6 +203,7 @@ contract SenderHubTest is Test {
                 MultichainMessage({
                     chainId: actions[0].chainId,
                     receiverHub: senderHub.receiverHubs(actions[0].chainId),
+                    deadline: block.timestamp + MESSAGE_TIMEOUT,
                     calls: actions[0].calls
                 })
             )
@@ -225,10 +236,33 @@ contract SenderHubTest is Test {
                 MultichainMessage({
                     chainId: actions[0].chainId,
                     receiverHub: senderHub.receiverHubs(actions[0].chainId),
+                    deadline: block.timestamp + MESSAGE_TIMEOUT,
                     calls: actions[0].calls
                 })
             )
         );
+    }
+
+    function testSendMultichainActionsSetsDeadline() public {
+        vm.prank(admin);
+        senderHub.setEncoder(CHAIN_ID, address(encoder));
+
+        vm.prank(admin);
+        senderHub.setReceiverHub(CHAIN_ID, receiverHub);
+
+        MultichainAction[] memory actions = new MultichainAction[](1);
+        actions[0].chainId = CHAIN_ID;
+        actions[0].calls = new Call[](0);
+
+        vm.warp(SEND_TIMESTAMP);
+
+        vm.prank(admin);
+        senderHub.sendMultichainActions(actions);
+
+        MultichainMessage memory decoded =
+            abi.decode(encoder.lastMultichainMessage(), (MultichainMessage));
+
+        assertEq(decoded.deadline, SEND_TIMESTAMP + MESSAGE_TIMEOUT);
     }
 
     function testSendMultichainActionsBindsDestination() public {
@@ -427,6 +461,7 @@ contract SenderHubTest is Test {
                 MultichainMessage({
                     chainId: actions[0].chainId,
                     receiverHub: senderHub.receiverHubs(actions[0].chainId),
+                    deadline: block.timestamp + MESSAGE_TIMEOUT,
                     calls: actions[0].calls
                 })
             )
@@ -506,6 +541,7 @@ contract SenderHubTest is Test {
                     MultichainMessage({
                         chainId: actions[0].chainId,
                         receiverHub: senderHub.receiverHubs(actions[0].chainId),
+                        deadline: block.timestamp + MESSAGE_TIMEOUT,
                         calls: actions[0].calls
                     })
                 )
@@ -521,6 +557,7 @@ contract SenderHubTest is Test {
                     MultichainMessage({
                         chainId: actions[1].chainId,
                         receiverHub: senderHub.receiverHubs(actions[1].chainId),
+                        deadline: block.timestamp + MESSAGE_TIMEOUT,
                         calls: actions[1].calls
                     })
                 )
@@ -536,6 +573,7 @@ contract SenderHubTest is Test {
                     MultichainMessage({
                         chainId: actions[2].chainId,
                         receiverHub: senderHub.receiverHubs(actions[2].chainId),
+                        deadline: block.timestamp + MESSAGE_TIMEOUT,
                         calls: actions[2].calls
                     })
                 )
@@ -600,6 +638,7 @@ contract SenderHubTest is Test {
                 MultichainMessage({
                     chainId: actions[0].chainId,
                     receiverHub: senderHub.receiverHubs(actions[0].chainId),
+                    deadline: block.timestamp + MESSAGE_TIMEOUT,
                     calls: actions[0].calls
                 })
             )
@@ -613,6 +652,7 @@ contract SenderHubTest is Test {
                 MultichainMessage({
                     chainId: actions[1].chainId,
                     receiverHub: senderHub.receiverHubs(actions[1].chainId),
+                    deadline: block.timestamp + MESSAGE_TIMEOUT,
                     calls: actions[1].calls
                 })
             )
@@ -626,6 +666,7 @@ contract SenderHubTest is Test {
                 MultichainMessage({
                     chainId: actions[2].chainId,
                     receiverHub: senderHub.receiverHubs(actions[2].chainId),
+                    deadline: block.timestamp + MESSAGE_TIMEOUT,
                     calls: actions[2].calls
                 })
             )
@@ -654,6 +695,7 @@ contract SenderHubTest is Test {
                 MultichainMessage({
                     chainId: actions[0].chainId,
                     receiverHub: senderHub.receiverHubs(actions[0].chainId),
+                    deadline: block.timestamp + MESSAGE_TIMEOUT,
                     calls: actions[0].calls
                 })
             )
@@ -1082,7 +1124,7 @@ contract SenderHubTest is Test {
     function testWithdrawOwnerRejectsEther() public {
         // The mock encoder has no `receive` or `fallback`, so it cannot take Ether.
         vm.prank(address(encoder));
-        SenderHub rejecting = new SenderHub();
+        SenderHub rejecting = new SenderHub(MESSAGE_TIMEOUT);
 
         vm.deal(address(rejecting), BRIDGE_VALUE);
 

@@ -58,7 +58,7 @@ it. The sections below add only what the table cannot hold.
 | Value              | Not carried                              | Encoder reverts with `InvalidCallValue`           |
 | Sequencing         | No sequence                              | Not enforced                                      |
 | Replay Protection  | Yes, on message id                       | Decoder holds no state                            |
-| Expiry             | Never                                    | Decoder sets none                                 |
+| Expiry             | Never                                    | `ReceiverHub` skips the calls after the deadline  |
 | Retries            | Failure state in `OffRamp`               | Outside the module                                |
 
 ### Encoding Mechanism
@@ -80,8 +80,8 @@ it needs `setSupportsInterface(0x85572ffb, true)` for `IAny2EVMMessageReceiver`.
 | Header                                                                 |    `183` |
 | Attestation (a version tag, a length, and nine 64 byte signatures)     |    `582` |
 | Left for `data`, which is the encoded `MultichainMessage`              | `31_235` |
-| ABI encoding of a `MultichainMessage` of one call, before its calldata |    `320` |
-| Most calldata a single call can carry, padded to 32 byte words         | `30_912` |
+| ABI encoding of a `MultichainMessage` of one call, before its calldata |    `352` |
+| Most calldata a single call can carry, padded to 32 byte words         | `30_880` |
 | Total Message limit                                                    | `32_000` |
 
 For an oversized message `getFee` reverts with `MessageTooLarge`, which reverts the whole
@@ -129,7 +129,8 @@ later bridge calls until the owner calls `withdraw`.
 - **Replay.** The message id covers a number the `OnRamp` assigns per target chain, so two
   identical actions in one batch both execute.
 - **Expiry.** A rotation of the committee voids the old signers' attestations but not the
-  message, which can be executed once the new committee signs it.
+  message, which can be executed once the new committee signs it. Executing it after its
+  `deadline` succeeds without making the calls.
 
 ### Retries
 

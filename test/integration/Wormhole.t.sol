@@ -45,6 +45,9 @@ address constant AVALANCHE_POOL_MANAGER = 0x06380C0e0912312B5150364B9DC4542BA0Db
 ///         of one remote chain, where that chain's real core verifies it. Run once per chain by
 ///         the contracts below.
 abstract contract WormholeIntegrationTest is Test {
+    uint256 internal constant MESSAGE_TIMEOUT = 14 days;
+
+    uint256 internal deadline;
     SenderHub internal senderHub;
     WormholeEncoder internal encoder;
     ReceiverHub internal receiverHub;
@@ -73,7 +76,6 @@ abstract contract WormholeIntegrationTest is Test {
     address internal protocolFeeController = makeAddr("protocolFeeController");
 
     uint8 internal constant CONSISTENCY_LEVEL = 1;
-    uint256 internal constant MSG_TIMEOUT = 14 days;
     uint256 internal constant MESSAGE_FEE = 0.001 ether;
 
     uint256 internal constant GUARDIANS = 19;
@@ -109,8 +111,12 @@ abstract contract WormholeIntegrationTest is Test {
 
         vm.selectFork(l1Fork);
 
+        // Every message the tests send leaves at the pinned mainnet block, so it carries this
+        // deadline.
+        deadline = block.timestamp + MESSAGE_TIMEOUT;
+
         vm.startPrank(admin);
-        senderHub = new SenderHub();
+        senderHub = new SenderHub(MESSAGE_TIMEOUT);
         encoder = new WormholeEncoder(MAINNET_WORMHOLE);
         vm.stopPrank();
 
@@ -156,14 +162,20 @@ abstract contract WormholeIntegrationTest is Test {
         bytes32 messageHash = keccak256(
             abi.encode(
                 MultichainMessage({
-                    chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+                    chainId: L2_CHAIN_ID,
+                    receiverHub: address(receiverHub),
+                    deadline: deadline,
+                    calls: calls
                 })
             )
         );
 
         bytes memory payload = abi.encode(
             MultichainMessage({
-                chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+                chainId: L2_CHAIN_ID,
+                receiverHub: address(receiverHub),
+                deadline: deadline,
+                calls: calls
             })
         );
         uint64 sequence = IWormholeCore(MAINNET_WORMHOLE).nextSequence(address(senderHub));
@@ -219,7 +231,11 @@ abstract contract WormholeIntegrationTest is Test {
 
         vm.expectEmit(address(receiverHub));
         emit IReceiverHub.MultichainMessageReceived(
-            IWormholeCalls.wormholeCall.selector, messageHash, bob, address(decoder)
+            IWormholeCalls.wormholeCall.selector,
+            messageHash,
+            IReceiverHub.CallsMade.selector,
+            bob,
+            address(decoder)
         );
 
         // Anyone can submit it.
@@ -572,7 +588,10 @@ abstract contract WormholeIntegrationTest is Test {
         bytes32 messageHash = keccak256(
             abi.encode(
                 MultichainMessage({
-                    chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+                    chainId: L2_CHAIN_ID,
+                    receiverHub: address(receiverHub),
+                    deadline: deadline,
+                    calls: calls
                 })
             )
         );
@@ -612,7 +631,11 @@ abstract contract WormholeIntegrationTest is Test {
 
         vm.expectEmit(address(receiverHub));
         emit IReceiverHub.MultichainMessageReceived(
-            IWormholeCalls.wormholeCall.selector, messageHash, bob, address(decoder)
+            IWormholeCalls.wormholeCall.selector,
+            messageHash,
+            IReceiverHub.CallsMade.selector,
+            bob,
+            address(decoder)
         );
 
         // Anyone can submit it again, for as long as it has not timed out.
@@ -633,7 +656,7 @@ abstract contract WormholeIntegrationTest is Test {
         assertEq(target.callCount(), 1);
     }
 
-    function testRelayAtTimeout() public {
+    function testRelayAtDeadline() public {
         Call[] memory calls = new Call[](1);
         calls[0] = Call({target: address(target), value: 0, data: CALL_DATA});
 
@@ -652,9 +675,9 @@ abstract contract WormholeIntegrationTest is Test {
 
         vm.selectFork(l2Fork);
 
-        // The timeout runs from the timestamp of the Ethereum block that published the message,
-        // on the remote chain's clock.
-        vm.warp(messages[0].timestamp + MSG_TIMEOUT);
+        // The Sender Hub sets the deadline from the timestamp of the Ethereum block that sent the
+        // message, and the Receiver Hub checks it on the remote chain's clock.
+        vm.warp(messages[0].timestamp + MESSAGE_TIMEOUT);
 
         (bool success,) = WormholeRelayer.relay(
             address(receiverHub), WormholeRelayer.sign(messages[0], L2_WORMHOLE)
@@ -683,30 +706,39 @@ abstract contract WormholeIntegrationTest is Test {
 
         vm.selectFork(l2Fork);
 
-        vm.warp(messages[0].timestamp + MSG_TIMEOUT + 1);
+        vm.warp(messages[0].timestamp + MESSAGE_TIMEOUT + 1);
 
         bytes memory encodedVM = WormholeRelayer.sign(messages[0], L2_WORMHOLE);
 
-        // The core has no notion of a message's age, the decoder does.
+        // The core has no notion of a message's age, the Receiver Hub does.
         (, bool valid,) = IWormhole(L2_WORMHOLE).parseAndVerifyVM(encodedVM);
 
         assertTrue(valid);
 
-        (bool success, bytes memory returnData) =
-            WormholeRelayer.relay(address(receiverHub), encodedVM);
-
-        assertFalse(success);
-        assertEq(returnData, abi.encodeWithSelector(WormholeError.Expired.selector));
-
-        // The timestamp is part of what the guardians sign, signing again does not renew it.
-        (success, returnData) = WormholeRelayer.relay(
-            address(receiverHub),
-            WormholeRelayer.sign(messages[0], guardianSetIndex, GUARDIANS - QUORUM, QUORUM)
+        // Past its deadline the message succeeds without its calls, and the receipt says so.
+        vm.expectEmit(address(receiverHub));
+        emit IReceiverHub.MultichainMessageReceived(
+            IWormholeCalls.wormholeCall.selector,
+            keccak256(messages[0].payload),
+            bytes32(IReceiverHub.Expired.selector),
+            bob,
+            address(decoder)
         );
 
-        assertFalse(success);
-        assertEq(returnData, abi.encodeWithSelector(WormholeError.Expired.selector));
+        vm.prank(bob);
+        (bool success,) = WormholeRelayer.relay(address(receiverHub), encodedVM);
+
+        assertTrue(success);
         assertEq(target.callCount(), 0);
+
+        // The decoder consumed the hash, so the expired message cannot be relayed again.
+        assertTrue(decoder.consumed(WormholeRelayer.hash(messages[0])));
+
+        (bool replayed, bytes memory returnData) =
+            WormholeRelayer.relay(address(receiverHub), encodedVM);
+
+        assertFalse(replayed);
+        assertEq(returnData, abi.encodeWithSelector(WormholeError.AlreadyConsumed.selector));
     }
 
     function testRelayFromOtherL1Contract() public {
@@ -722,7 +754,10 @@ abstract contract WormholeIntegrationTest is Test {
                     0,
                     abi.encode(
                         MultichainMessage({
-                            chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+                            chainId: L2_CHAIN_ID,
+                            receiverHub: address(receiverHub),
+                            deadline: deadline,
+                            calls: calls
                         })
                     ),
                     CONSISTENCY_LEVEL
@@ -746,7 +781,10 @@ abstract contract WormholeIntegrationTest is Test {
             messages[0].payload,
             abi.encode(
                 MultichainMessage({
-                    chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+                    chainId: L2_CHAIN_ID,
+                    receiverHub: address(receiverHub),
+                    deadline: deadline,
+                    calls: calls
                 })
             )
         );
@@ -781,7 +819,10 @@ abstract contract WormholeIntegrationTest is Test {
                 0,
                 abi.encode(
                     MultichainMessage({
-                        chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+                        chainId: L2_CHAIN_ID,
+                        receiverHub: address(receiverHub),
+                        deadline: deadline,
+                        calls: calls
                     })
                 ),
                 CONSISTENCY_LEVEL
@@ -820,7 +861,10 @@ abstract contract WormholeIntegrationTest is Test {
                 0,
                 abi.encode(
                     MultichainMessage({
-                        chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+                        chainId: L2_CHAIN_ID,
+                        receiverHub: address(receiverHub),
+                        deadline: deadline,
+                        calls: calls
                     })
                 ),
                 CONSISTENCY_LEVEL
@@ -836,7 +880,10 @@ abstract contract WormholeIntegrationTest is Test {
             messages[0].payload,
             abi.encode(
                 MultichainMessage({
-                    chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+                    chainId: L2_CHAIN_ID,
+                    receiverHub: address(receiverHub),
+                    deadline: deadline,
+                    calls: calls
                 })
             )
         );
@@ -909,7 +956,10 @@ abstract contract WormholeIntegrationTest is Test {
             consistencyLevel: CONSISTENCY_LEVEL,
             payload: abi.encode(
                 MultichainMessage({
-                    chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+                    chainId: L2_CHAIN_ID,
+                    receiverHub: address(receiverHub),
+                    deadline: deadline,
+                    calls: calls
                 })
             )
         });
@@ -976,7 +1026,10 @@ abstract contract WormholeIntegrationTest is Test {
             consistencyLevel: messages[0].consistencyLevel,
             payload: abi.encode(
                 MultichainMessage({
-                    chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: forgedCalls
+                    chainId: L2_CHAIN_ID,
+                    receiverHub: address(receiverHub),
+                    deadline: deadline,
+                    calls: forgedCalls
                 })
             )
         });
@@ -1047,13 +1100,13 @@ abstract contract WormholeIntegrationTest is Test {
         (bool success, bytes memory returnData) =
             WormholeRelayer.relay(address(receiverHub), encodedVM);
 
-        // After that the Verifiable Message is void, well within the decoder's timeout.
+        // After that the Verifiable Message is void, well before the message's deadline.
         assertFalse(success);
         assertEq(
             returnData,
             abi.encodeWithSelector(WormholeError.ParseVerifyVM.selector, "guardian set has expired")
         );
-        assertLt(vm.getBlockTimestamp(), messages[0].timestamp + MSG_TIMEOUT);
+        assertLt(vm.getBlockTimestamp(), messages[0].timestamp + MESSAGE_TIMEOUT);
         assertFalse(decoder.consumed(hash));
         assertEq(target.callCount(), 0);
 
@@ -1096,6 +1149,10 @@ contract WormholeAvalancheTest is
 /// @notice Sends one batch of multichain actions to every remote chain at once, through the one
 ///         Wormhole core on Ethereum, and relays each chain's message to its own fork.
 contract WormholeMultichainTest is Test {
+    uint256 internal constant MESSAGE_TIMEOUT = 14 days;
+
+    uint256 internal deadline;
+
     struct Remote {
         uint256 chainId;
         uint256 fork;
@@ -1121,8 +1178,12 @@ contract WormholeMultichainTest is Test {
     function setUp() public {
         l1Fork = vm.createSelectFork("mainnet", MAINNET_BLOCK);
 
+        // Every message the tests send leaves at the pinned mainnet block, so it carries this
+        // deadline.
+        deadline = block.timestamp + MESSAGE_TIMEOUT;
+
         vm.startPrank(admin);
-        senderHub = new SenderHub();
+        senderHub = new SenderHub(MESSAGE_TIMEOUT);
         encoder = new WormholeEncoder(MAINNET_WORMHOLE);
         vm.stopPrank();
 
@@ -1188,6 +1249,7 @@ contract WormholeMultichainTest is Test {
                         MultichainMessage({
                             chainId: remotes[i].chainId,
                             receiverHub: address(remotes[i].receiverHub),
+                            deadline: deadline,
                             calls: actions[i].calls
                         })
                     )
@@ -1213,6 +1275,7 @@ contract WormholeMultichainTest is Test {
                     MultichainMessage({
                         chainId: remotes[i].chainId,
                         receiverHub: address(remotes[i].receiverHub),
+                        deadline: deadline,
                         calls: actions[i].calls
                     })
                 )
@@ -1232,10 +1295,12 @@ contract WormholeMultichainTest is Test {
                         MultichainMessage({
                             chainId: remotes[i].chainId,
                             receiverHub: address(remotes[i].receiverHub),
+                            deadline: deadline,
                             calls: actions[i].calls
                         })
                     )
                 ),
+                IReceiverHub.CallsMade.selector,
                 address(this),
                 address(remotes[i].decoder)
             );

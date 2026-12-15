@@ -59,6 +59,7 @@ contract MockDecoder is IDecoder {
             MultichainMessage({
                 chainId: block.chainid,
                 receiverHub: msg.sender,
+                deadline: type(uint256).max,
                 calls: abi.decode(_returnCalls, (Call[]))
             })
         );

@@ -50,19 +50,31 @@ contract ReceiverHub is Owned(msg.sender), IReceiverHub {
         require(decoded.chainId == block.chainid, NotToThisChain(decoded.chainId));
         require(decoded.receiverHub == address(this), NotToReceiverHub(decoded.receiverHub));
 
-        Call[] memory calls = decoded.calls;
+        // Succeed without making the calls once the message is past its deadline, so any Ether it
+        // carries reaches this hub instead of staying in the bridge.
+        bool expired = block.timestamp > decoded.deadline;
 
-        for (uint256 i; i < calls.length; i++) {
-            address target = calls[i].target;
-            uint256 value = calls[i].value;
-            bytes memory data = calls[i].data;
+        if (!expired) {
+            Call[] memory calls = decoded.calls;
 
-            (bool success, bytes memory returnedData) = target.call{value: value}(data);
+            for (uint256 i; i < calls.length; i++) {
+                address target = calls[i].target;
+                uint256 value = calls[i].value;
+                bytes memory data = calls[i].data;
 
-            require(success, CallFail(target, returnedData));
+                (bool success, bytes memory returnedData) = target.call{value: value}(data);
+
+                require(success, CallFail(target, returnedData));
+            }
         }
 
-        emit MultichainMessageReceived(msg.sig, keccak256(multichainMessage), msg.sender, decoder);
+        emit MultichainMessageReceived(
+            msg.sig,
+            keccak256(multichainMessage),
+            expired ? bytes32(Expired.selector) : CallsMade.selector,
+            msg.sender,
+            decoder
+        );
     }
 
     /// @inheritdoc IReceiverHub

@@ -78,7 +78,9 @@ contract CCIPEncoderFuzzTest is Test {
             calls[i] = Call({target: vm.addr(i + 1), value: 0, data: abi.encode(i)});
         }
         bytes memory multichainMessage = abi.encode(
-            MultichainMessage({chainId: chainId, receiverHub: receiverHub, calls: calls})
+            MultichainMessage({
+                chainId: chainId, receiverHub: receiverHub, deadline: block.timestamp, calls: calls
+            })
         );
 
         Call[] memory bridgeCalls = encoder.encode(chainId, receiverHub, 0, multichainMessage);
@@ -154,7 +156,12 @@ contract CCIPEncoderFuzzTest is Test {
             calls[i] = Call({target: vm.addr(i + 1), value: 0, data: abi.encode(i)});
         }
         bytes memory multichainMessage = abi.encode(
-            MultichainMessage({chainId: CHAIN_ID, receiverHub: fixedReceiverHub, calls: calls})
+            MultichainMessage({
+                chainId: CHAIN_ID,
+                receiverHub: fixedReceiverHub,
+                deadline: block.timestamp,
+                calls: calls
+            })
         );
 
         vm.expectRevert(IEncoder.InvalidCallValue.selector);

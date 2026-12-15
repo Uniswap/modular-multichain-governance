@@ -62,7 +62,7 @@ does about it. The sections below add only what the table cannot hold.
 | Value              | Carried with the message                | Encoder sets the sum of call values as the value   |
 | Sequencing         | L1 order at first, none on retries      | Not enforced                                       |
 | Replay Protection  | Yes, on message hash                    | Decoder holds no state                             |
-| Expiry             | Never                                   | Decoder sets none                                  |
+| Expiry             | Never                                   | `ReceiverHub` skips the calls after the deadline   |
 | Retries            | `failedMessages` on the L2 messenger    | Outside the module                                 |
 
 ### Encoding Mechanism
@@ -86,8 +86,8 @@ The limit is the portal's, on the data of the deposit, which is the whole `relay
 | `crossDomainMessengerCall` selector, padded to a 32 byte word          |      `32` |
 | Offset and length of the `multichainMessage` argument                  |      `64` |
 | Left for the encoded `MultichainMessage`                               | `119_648` |
-| ABI encoding of a `MultichainMessage` of one call, before its calldata |     `320` |
-| Most calldata a single call can carry, padded to 32 byte words         | `119_328` |
+| ABI encoding of a `MultichainMessage` of one call, before its calldata |     `352` |
+| Most calldata a single call can carry, padded to 32 byte words         | `119_296` |
 | Total deposit data limit                                               | `120_000` |
 
 Everything after the first `228` bytes is padded to 32 byte words, so the last `28` bytes under the
@@ -158,7 +158,8 @@ until the owner calls `withdraw`.
 The portal mints the Ether on L2. The `L2CrossDomainMessenger` passes all of it to the
 `ReceiverHub` with the message, and the `ReceiverHub` passes each call its own value. While a
 message is failed the `L2CrossDomainMessenger` holds its Ether, and a successful retry delivers it.
-None is left on the `ReceiverHub` or on an alias.
+If the message is at or before its `deadline`, none is left on the `ReceiverHub` or on an alias. If
+the message is past its `deadline`, the `ReceiverHub` makes no calls and keeps all of the Ether.
 
 ### Sequencing, Replay Protection and Expiry
 
@@ -170,7 +171,8 @@ None is left on the `ReceiverHub` or on an alias.
   two identical actions in one batch both execute. Once a message has succeeded the messenger
   refuses to relay it again.
 - **Expiry.** A failed message never expires. The messenger holds it and its Ether until a retry
-  succeeds.
+  succeeds. After the message's `deadline`, a retry succeeds without making the calls, and the
+  Ether goes to the `ReceiverHub`.
 
 ### Retries
 

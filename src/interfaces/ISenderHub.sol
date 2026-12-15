@@ -17,6 +17,9 @@ interface ISenderHub {
     /// @param revertData Data reverted.
     error CallFail(address bridge, bytes revertData);
 
+    /// @notice Thrown when the message timeout is zero.
+    error InvalidMessageTimeout();
+
     /// @notice Thrown when the owner does not accept the Ether withdrawn.
     error WithdrawFail();
 
@@ -44,6 +47,11 @@ interface ISenderHub {
     /// @param chainId Chain where the `receiverHub` exists.
     /// @param receiverHub Receiver hub on the remote chain.
     event SetReceiverHub(uint256 indexed chainId, address indexed receiverHub);
+
+    /// @notice Time after sending that a message stays executable.
+    /// @dev Each message's deadline is the timestamp it was sent at plus this timeout.
+    /// @return Message timeout, in seconds.
+    function MESSAGE_TIMEOUT() external view returns (uint256);
 
     /// @notice Maps chain Id's to encoder modules.
     /// @param chainId Chain the encoder targets.

@@ -56,7 +56,12 @@ contract L1CrossDomainMessengerDecoderTest is Test {
         Call[] memory calls = new Call[](1);
         calls[0] = Call({target: callTargetA, value: FIRST_VALUE, data: CALL_DATA});
         bytes memory multichainMessage = abi.encode(
-            MultichainMessage({chainId: block.chainid, receiverHub: receiverHub, calls: calls})
+            MultichainMessage({
+                chainId: block.chainid,
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                calls: calls
+            })
         );
 
         vm.prank(receiverHub);
@@ -95,7 +100,10 @@ contract L1CrossDomainMessengerDecoderTest is Test {
     function testDecodeCallerNotReceiverHub() public {
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: block.chainid, receiverHub: receiverHub, calls: new Call[](0)
+                chainId: block.chainid,
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                calls: new Call[](0)
             })
         );
 
@@ -110,7 +118,10 @@ contract L1CrossDomainMessengerDecoderTest is Test {
     function testDecodeInvalidReceiverHubCaller() public {
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: block.chainid, receiverHub: receiverHub, calls: new Call[](0)
+                chainId: block.chainid,
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                calls: new Call[](0)
             })
         );
 
@@ -125,7 +136,10 @@ contract L1CrossDomainMessengerDecoderTest is Test {
     function testDecodeCallerIsSenderHub() public {
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: block.chainid, receiverHub: receiverHub, calls: new Call[](0)
+                chainId: block.chainid,
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                calls: new Call[](0)
             })
         );
 
@@ -140,7 +154,10 @@ contract L1CrossDomainMessengerDecoderTest is Test {
     function testDecodeCallerIsAliasedSenderHub() public {
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: block.chainid, receiverHub: receiverHub, calls: new Call[](0)
+                chainId: block.chainid,
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                calls: new Call[](0)
             })
         );
 
@@ -159,7 +176,10 @@ contract L1CrossDomainMessengerDecoderTest is Test {
 
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: block.chainid, receiverHub: receiverHub, calls: new Call[](0)
+                chainId: block.chainid,
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                calls: new Call[](0)
             })
         );
 
@@ -176,7 +196,10 @@ contract L1CrossDomainMessengerDecoderTest is Test {
 
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: block.chainid, receiverHub: receiverHub, calls: new Call[](0)
+                chainId: block.chainid,
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                calls: new Call[](0)
             })
         );
 
@@ -194,7 +217,10 @@ contract L1CrossDomainMessengerDecoderTest is Test {
 
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: block.chainid, receiverHub: receiverHub, calls: new Call[](0)
+                chainId: block.chainid,
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                calls: new Call[](0)
             })
         );
 
@@ -212,7 +238,10 @@ contract L1CrossDomainMessengerDecoderTest is Test {
 
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: block.chainid, receiverHub: receiverHub, calls: new Call[](0)
+                chainId: block.chainid,
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                calls: new Call[](0)
             })
         );
 
@@ -264,7 +293,10 @@ contract L1CrossDomainMessengerDecoderTest is Test {
     function testDecodeInvalidSelector() public {
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: block.chainid, receiverHub: receiverHub, calls: new Call[](0)
+                chainId: block.chainid,
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                calls: new Call[](0)
             })
         );
 

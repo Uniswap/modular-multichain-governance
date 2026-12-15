@@ -57,7 +57,12 @@ contract CCIPDecoderTest is Test {
         Call[] memory calls = new Call[](1);
         calls[0] = Call({target: callTargetA, value: FIRST_VALUE, data: CALL_DATA});
         bytes memory multichainMessage = abi.encode(
-            MultichainMessage({chainId: block.chainid, receiverHub: receiverHub, calls: calls})
+            MultichainMessage({
+                chainId: block.chainid,
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                calls: calls
+            })
         );
 
         Any2EVMMessage memory message = Any2EVMMessage({
@@ -98,7 +103,10 @@ contract CCIPDecoderTest is Test {
             sender: abi.encode(senderHub),
             data: abi.encode(
                 MultichainMessage({
-                    chainId: block.chainid, receiverHub: receiverHub, calls: new Call[](0)
+                    chainId: block.chainid,
+                    receiverHub: receiverHub,
+                    deadline: block.timestamp,
+                    calls: new Call[](0)
                 })
             ),
             destTokenAmounts: new EVMTokenAmount[](0)
@@ -116,7 +124,10 @@ contract CCIPDecoderTest is Test {
             sender: abi.encode(senderHub),
             data: abi.encode(
                 MultichainMessage({
-                    chainId: block.chainid, receiverHub: receiverHub, calls: new Call[](0)
+                    chainId: block.chainid,
+                    receiverHub: receiverHub,
+                    deadline: block.timestamp,
+                    calls: new Call[](0)
                 })
             ),
             destTokenAmounts: new EVMTokenAmount[](0)
@@ -154,7 +165,10 @@ contract CCIPDecoderTest is Test {
             sender: abi.encode(senderHub),
             data: abi.encode(
                 MultichainMessage({
-                    chainId: block.chainid, receiverHub: receiverHub, calls: new Call[](0)
+                    chainId: block.chainid,
+                    receiverHub: receiverHub,
+                    deadline: block.timestamp,
+                    calls: new Call[](0)
                 })
             ),
             destTokenAmounts: new EVMTokenAmount[](0)
@@ -172,7 +186,10 @@ contract CCIPDecoderTest is Test {
             sender: abi.encode(senderHub),
             data: abi.encode(
                 MultichainMessage({
-                    chainId: block.chainid, receiverHub: receiverHub, calls: new Call[](0)
+                    chainId: block.chainid,
+                    receiverHub: receiverHub,
+                    deadline: block.timestamp,
+                    calls: new Call[](0)
                 })
             ),
             destTokenAmounts: new EVMTokenAmount[](0)
@@ -190,7 +207,10 @@ contract CCIPDecoderTest is Test {
             sender: abi.encode(senderHub),
             data: abi.encode(
                 MultichainMessage({
-                    chainId: block.chainid, receiverHub: receiverHub, calls: new Call[](0)
+                    chainId: block.chainid,
+                    receiverHub: receiverHub,
+                    deadline: block.timestamp,
+                    calls: new Call[](0)
                 })
             ),
             destTokenAmounts: new EVMTokenAmount[](0)
@@ -208,7 +228,10 @@ contract CCIPDecoderTest is Test {
             sender: abi.encode(bob),
             data: abi.encode(
                 MultichainMessage({
-                    chainId: block.chainid, receiverHub: receiverHub, calls: new Call[](0)
+                    chainId: block.chainid,
+                    receiverHub: receiverHub,
+                    deadline: block.timestamp,
+                    calls: new Call[](0)
                 })
             ),
             destTokenAmounts: new EVMTokenAmount[](0)
@@ -228,7 +251,10 @@ contract CCIPDecoderTest is Test {
             ),
             data: abi.encode(
                 MultichainMessage({
-                    chainId: block.chainid, receiverHub: receiverHub, calls: new Call[](0)
+                    chainId: block.chainid,
+                    receiverHub: receiverHub,
+                    deadline: block.timestamp,
+                    calls: new Call[](0)
                 })
             ),
             destTokenAmounts: new EVMTokenAmount[](0)
@@ -254,7 +280,10 @@ contract CCIPDecoderTest is Test {
             sender: TRUNCATED_SENDER,
             data: abi.encode(
                 MultichainMessage({
-                    chainId: block.chainid, receiverHub: receiverHub, calls: new Call[](0)
+                    chainId: block.chainid,
+                    receiverHub: receiverHub,
+                    deadline: block.timestamp,
+                    calls: new Call[](0)
                 })
             ),
             destTokenAmounts: new EVMTokenAmount[](0)
@@ -313,7 +342,10 @@ contract CCIPDecoderTest is Test {
             sender: abi.encode(bob),
             data: abi.encode(
                 MultichainMessage({
-                    chainId: block.chainid, receiverHub: receiverHub, calls: new Call[](0)
+                    chainId: block.chainid,
+                    receiverHub: receiverHub,
+                    deadline: block.timestamp,
+                    calls: new Call[](0)
                 })
             ),
             destTokenAmounts: new EVMTokenAmount[](0)
@@ -328,7 +360,12 @@ contract CCIPDecoderTest is Test {
         Call[] memory calls = new Call[](1);
         calls[0] = Call({target: callTargetA, value: 0, data: CALL_DATA});
         bytes memory multichainMessage = abi.encode(
-            MultichainMessage({chainId: block.chainid, receiverHub: receiverHub, calls: calls})
+            MultichainMessage({
+                chainId: block.chainid,
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                calls: calls
+            })
         );
 
         Any2EVMMessage memory zeroId = Any2EVMMessage({
@@ -363,7 +400,12 @@ contract CCIPDecoderTest is Test {
         Call[] memory calls = new Call[](1);
         calls[0] = Call({target: callTargetA, value: 0, data: CALL_DATA});
         bytes memory multichainMessage = abi.encode(
-            MultichainMessage({chainId: block.chainid, receiverHub: receiverHub, calls: calls})
+            MultichainMessage({
+                chainId: block.chainid,
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                calls: calls
+            })
         );
 
         EVMTokenAmount[] memory tokenAmounts = new EVMTokenAmount[](2);

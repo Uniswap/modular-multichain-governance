@@ -31,7 +31,9 @@ contract WormholeEncoderFuzzTest is Test {
         }
 
         bytes memory multichainMessage = abi.encode(
-            MultichainMessage({chainId: chainId, receiverHub: receiverHub, calls: calls})
+            MultichainMessage({
+                chainId: chainId, receiverHub: receiverHub, deadline: block.timestamp, calls: calls
+            })
         );
 
         Call[] memory bridgeCalls = encoder.encode(chainId, receiverHub, 0, multichainMessage);
@@ -63,7 +65,9 @@ contract WormholeEncoderFuzzTest is Test {
         }
 
         bytes memory multichainMessage = abi.encode(
-            MultichainMessage({chainId: chainId, receiverHub: receiverHub, calls: calls})
+            MultichainMessage({
+                chainId: chainId, receiverHub: receiverHub, deadline: block.timestamp, calls: calls
+            })
         );
 
         Call[] memory firstBridgeCalls = encoder.encode(chainId, receiverHub, 0, multichainMessage);
@@ -138,7 +142,9 @@ contract WormholeEncoderFuzzTest is Test {
         }
 
         bytes memory multichainMessage = abi.encode(
-            MultichainMessage({chainId: chainId, receiverHub: receiverHub, calls: calls})
+            MultichainMessage({
+                chainId: chainId, receiverHub: receiverHub, deadline: block.timestamp, calls: calls
+            })
         );
 
         Call[] memory expectedBridgeCalls =

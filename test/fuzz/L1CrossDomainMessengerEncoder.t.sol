@@ -110,7 +110,9 @@ contract L1CrossDomainMessengerEncoderFuzzTest is Test {
         }
 
         bytes memory multichainMessage = abi.encode(
-            MultichainMessage({chainId: chainId, receiverHub: receiverHub, calls: calls})
+            MultichainMessage({
+                chainId: chainId, receiverHub: receiverHub, deadline: block.timestamp, calls: calls
+            })
         );
 
         Call[] memory bridgeCalls = encoder.encode(chainId, receiverHub, value, multichainMessage);

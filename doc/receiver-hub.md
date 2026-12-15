@@ -43,16 +43,18 @@ and open to any caller. For each message it:
 3. Reverts with `NotToThisChain(chainId)` unless the message's `chainId` is `block.chainid`, then
    with `NotToReceiverHub(receiverHub)` unless its `receiverHub` is this hub.
 4. Makes each call in order with its value, and reverts with `CallFail(target, revertData)` if one
-   fails.
-5. Emits `MultichainMessageReceived(selector, messageHash, caller, decoder)` once, after the last
-   call, where `messageHash` is `keccak256` of the encoded `MultichainMessage`.
+   fails. It skips this step if `block.timestamp` is past the message's `deadline`.
+5. Emits `MultichainMessageReceived(selector, messageHash, disposition, caller, decoder)` once,
+   where `messageHash` is `keccak256` of the encoded `MultichainMessage` and `disposition` says
+   whether the hub made the calls. See [Reverts and dispositions](#reverts-and-dispositions).
 
 The hub dispatches on the selector and not on the caller, because some bridges let anyone relay a
 message. It hands the caller and the full calldata to the decoder, and the decoder decides what
 proves the message came from the `SenderHub`. See
 [Authentication](./bridge-details.md#authentication).
 
-The hub itself checks only where the message is going. The `SenderHub` binds each message to a
+The hub itself checks where the message is going and whether it is past its deadline. The
+`SenderHub` binds each message to a
 chain and a `ReceiverHub`, and the hub reverts on a message bound to any other. This stops a
 Wormhole message, which anyone can relay to any chain, from running on the wrong chain. It also
 stops a message sent to a replaced hub from running on its replacement. The hub checks the chain
@@ -62,13 +64,45 @@ The hub makes the calls itself instead of leaving them to the decoder, so the ca
 sees is the `ReceiverHub`. That is the address that must hold the roles governance uses on the
 chain.
 
+## Reverts and dispositions
+
+The hub reverts when it should not act on a delivery, or when acting on it failed:
+
+- No decoder is set for the selector (`NoDecoderForSelector`), or the decoder rejects the message
+  or cannot decode it.
+- The message is bound to another chain or another `ReceiverHub` (`NotToThisChain`,
+  `NotToReceiverHub`). Reverting keeps anyone from relaying a Wormhole message to another chain or
+  hub and making that hub log a receipt.
+- A call fails (`CallFail`). Reverting lets the bridge record the message as failed, so it can be
+  retried. See [Retries](./bridge-details.md#retries).
+
+The hub succeeds without making the calls when the message is authentic and bound to this hub but
+past its `deadline`. A revert would leave any Ether the message carries in the bridge, and every
+retry would fail the same way: the OP Stack's `L2CrossDomainMessenger` would hold it for good, and
+an Arbitrum ticket's escrow until the ticket expires. Succeeding moves the Ether to the hub and
+closes the message. The hub checks
+the destination before the deadline, so an expired message relayed to the wrong chain or hub still
+reverts.
+
+A successful message does not always mean the calls were made, so `MultichainMessageReceived`
+carries a `disposition`:
+
+| Disposition                 | The hub                                            |
+| --------------------------- | -------------------------------------------------- |
+| `CallsMade.selector`        | Made every call                                    |
+| `bytes32(Expired.selector)` | Made no call, as the message was past its deadline |
+
+`CallsMade` is an event and `Expired` an error, both declared in `IReceiverHub`, so the compiler
+derives each value and the ABI carries its name. The hub never logs `CallsMade` on its own and
+never throws `Expired`.
+
 ## Ether
 
 Call values are paid from the hub's Ether balance. That is the Ether delivered with the message,
 which only Arbitrum Orbit and the OP Stack carry, plus anything the hub already holds. The hub does
 not compare `msg.value` to what the calls spend, so any excess stays in the hub, where a later
 message can spend it. A call the balance cannot cover fails, and the message reverts with
-`CallFail`.
+`CallFail`. The Ether delivered with a message past its deadline stays in the hub.
 
 The hub also has a `receive` function, so anyone can fund it with a plain transfer.
 

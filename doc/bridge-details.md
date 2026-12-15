@@ -169,13 +169,16 @@ for
 
 The `Encoder` disallows non-zero value on bridges that do not allow it.
 
-| Bridge         | Non-zero Value | Holder while failed      | Receiver on expiry |
-| -------------- | -------------- | ------------------------ | ------------------ |
-| CCIP           | No             | -                        | -                  |
-| Wormhole       | No             | -                        | -                  |
-| Arbitrum Orbit | Yes            | Ticket's escrow          | `Timelock` alias   |
-| OP Stack       | Yes            | `L2CrossDomainMessenger` | -                  |
-| Polygon Fx     | No             | -                        | -                  |
+| Bridge         | Non-zero Value | Holder while failed      | Receiver on bridge expiry |
+| -------------- | -------------- | ------------------------ | ------------------------- |
+| CCIP           | No             | -                        | -                         |
+| Wormhole       | No             | -                        | -                         |
+| Arbitrum Orbit | Yes            | Ticket's escrow          | `Timelock` alias          |
+| OP Stack       | Yes            | `L2CrossDomainMessenger` | -                         |
+| Polygon Fx     | No             | -                        | -                         |
+
+The last column is for a message the bridge itself expires. A message delivered past its `deadline`
+leaves its value on the `ReceiverHub`, whichever bridge carried it.
 
 > See [Expiry](#expiry) for more about expiry semantics.
 
@@ -215,9 +218,12 @@ required to check by the user's receiver contract. The `Decoder` abstracts this.
 
 ### Expiry
 
-Some bridges have message expiry, some do not. Only the Wormhole `Decoder` sets one, 14 days from
-when the message was published on L1. The CCIP `Decoder` sets none, and neither do the `Decoder`s
-for L2's, as their messages are automatically included.
+Every message carries a `deadline`, which the `SenderHub` sets to the timestamp of the block that
+sent it plus `MESSAGE_TIMEOUT`. The `ReceiverHub` makes no calls for a message past its deadline
+and succeeds, so the message closes and any Ether it carries reaches the hub. See
+[Reverts and dispositions](./receiver-hub.md#reverts-and-dispositions).
+
+Some bridges also expire messages themselves:
 
 | Bridge         | A message expires |
 | -------------- | ----------------- |

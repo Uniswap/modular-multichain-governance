@@ -49,18 +49,18 @@ The `ReceiverHub` decodes it and makes each call in order, and the whole message
 How Polygon Fx handles each item in [Bridge Details](./bridge-details.md), and what the module does
 about it. The sections below add only what the table cannot hold.
 
-| Topic              | Polygon Fx                                            | Module                                        |
-| ------------------ | ----------------------------------------------------- | --------------------------------------------- |
-| Encoding Mechanism | `sendMessageToChild` in, `processMessageFromRoot` out | Encoder wraps the message, decoder unwraps it |
-| Size limits        | `30_000` bytes, `128` of them overhead                | Encoder reverts with `StateSyncTooLarge`      |
-| Authentication     | `FxChild` calls, message names its sender             | Decoder checks caller and sender              |
-| Routing            | Intrinsic, an `FxRoot` reaches one chain              | Encoder ignores the chain ID                  |
-| Fees               | None, Polygon grants `160_000` gas                    | Nothing to quote, the call value is zero      |
-| Value              | Not carried                                           | Encoder reverts with `InvalidCallValue`       |
-| Sequencing         | First attempts in order, replays in any               | Not enforced                                  |
-| Replay Protection  | Yes, on state id                                      | Decoder holds no state                        |
-| Expiry             | Never                                                 | Decoder sets none                             |
-| Retries            | Failed hash in `StateReceiver`                        | Outside the module                            |
+| Topic              | Polygon Fx                                            | Module                                           |
+| ------------------ | ----------------------------------------------------- | ------------------------------------------------ |
+| Encoding Mechanism | `sendMessageToChild` in, `processMessageFromRoot` out | Encoder wraps the message, decoder unwraps it    |
+| Size limits        | `30_000` bytes, `128` of them overhead                | Encoder reverts with `StateSyncTooLarge`         |
+| Authentication     | `FxChild` calls, message names its sender             | Decoder checks caller and sender                 |
+| Routing            | Intrinsic, an `FxRoot` reaches one chain              | Encoder ignores the chain ID                     |
+| Fees               | None, Polygon grants `160_000` gas                    | Nothing to quote, the call value is zero         |
+| Value              | Not carried                                           | Encoder reverts with `InvalidCallValue`          |
+| Sequencing         | First attempts in order, replays in any               | Not enforced                                     |
+| Replay Protection  | Yes, on state id                                      | Decoder holds no state                           |
+| Expiry             | Never                                                 | `ReceiverHub` skips the calls after the deadline |
+| Retries            | Failed hash in `StateReceiver`                        | Outside the module                               |
 
 ### Encoding Mechanism
 
@@ -72,8 +72,8 @@ intrinsic selector and the module defines no `fxCall()` wrapper.
 | Part                                                                   |    Bytes |
 | ---------------------------------------------------------------------- | -------: |
 | Header (the `FxRoot`'s caller, the target, an offset, a length)        |    `128` |
-| ABI encoding of a `MultichainMessage` of one call, before its calldata |    `320` |
-| Most calldata a single call can carry, padded to 32 byte words         | `29_536` |
+| ABI encoding of a `MultichainMessage` of one call, before its calldata |    `352` |
+| Most calldata a single call can carry, padded to 32 byte words         | `29_504` |
 | Largest state sync the encoder sends, sizes being whole words          | `29_984` |
 | State sync limit                                                       | `30_000` |
 
@@ -115,17 +115,17 @@ and the `StateReceiver` decides its gas. It reads the amount from an oracle Poly
 same for every receiver, and caps it at `5_000_000`. At the pinned block the oracle reports
 `160_000`. Neither the `FxRoot` nor the encoder has a say in it.
 
-The `FxChild`, the `ReceiverHub` and the decoder spend about `29_000` of that on an action of one
+The `FxChild`, the `ReceiverHub` and the decoder spend about `30_500` of that on an action of one
 small call. The `FxChild` also logs every message in full before it calls the `ReceiverHub`, so the
 share grows with the size of the action. The table gives the gas `onStateReceive` uses in the
 tests' traces, in the replay where the first attempt fails.
 
 | Action in the fork tests                                     | Gas it needs | First attempt   |
 | ------------------------------------------------------------ | -----------: | --------------- |
-| `PoolManager.setProtocolFeeController`                       |     `38_577` | Succeeds        |
-| One call that uses `96_092` gas                              |    `125_534` | Succeeds        |
-| Three calls that use `148_876` gas between them              |    `188_360` | Runs out of gas |
-| One call to an empty account with `29_536` bytes of calldata |    `494_447` | Runs out of gas |
+| `PoolManager.setProtocolFeeController`                       |     `39_648` | Succeeds        |
+| One call that uses `96_092` gas                              |    `126_605` | Succeeds        |
+| Three calls that use `148_876` gas between them              |    `189_432` | Runs out of gas |
+| One call to an empty account with `29_504` bytes of calldata |    `495_042` | Runs out of gas |
 
 > Note: An action that needs more than `160_000` gas is accepted on L1 and fails on Polygon with
 > none of its calls made. It executes only when someone [replays](#retries) it. Size an action with
@@ -141,7 +141,8 @@ tests' traces, in the replay where the first attempt fails.
 - **Replay.** A state sync is committed once, under its own id, and a failed one can be replayed
   only until a replay succeeds. Two identical actions in one batch are two state syncs, and both
   execute.
-- **Expiry.** A failed state sync stays replayable until a replay succeeds.
+- **Expiry.** A failed state sync stays replayable until a replay succeeds. After the message's
+  `deadline`, a replay succeeds without making the calls.
 
 ### Retries
 

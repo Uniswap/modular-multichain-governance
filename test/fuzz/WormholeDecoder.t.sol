@@ -30,7 +30,6 @@ contract WormholeDecoderFuzzTest is Test {
     address internal senderHub = vm.addr(100);
     address internal fixedReceiverHub = vm.addr(101);
 
-    uint256 internal constant MSG_TIMEOUT = 14 days;
     uint256 internal constant REFERENCE_TIMESTAMP = 10_000_000;
 
     uint8 internal constant VERSION = 1;
@@ -73,7 +72,12 @@ contract WormholeDecoderFuzzTest is Test {
         }
 
         bytes memory multichainMessage = abi.encode(
-            MultichainMessage({chainId: block.chainid, receiverHub: fixedReceiverHub, calls: calls})
+            MultichainMessage({
+                chainId: block.chainid,
+                receiverHub: fixedReceiverHub,
+                deadline: block.timestamp,
+                calls: calls
+            })
         );
 
         bytes memory expected;
@@ -85,8 +89,6 @@ contract WormholeDecoderFuzzTest is Test {
             expected = abi.encodeWithSelector(IDecoder.NotFromSenderHub.selector);
         } else if (emitterChainId != ETH_WORMHOLE_CHAIN_ID) {
             expected = abi.encodeWithSelector(WormholeError.NotFromEthereum.selector);
-        } else if (uint256(input.timestamp) + MSG_TIMEOUT < block.timestamp) {
-            expected = abi.encodeWithSelector(WormholeError.Expired.selector);
         } else {
             expected = abi.encode(multichainMessage);
         }
@@ -177,7 +179,12 @@ contract WormholeDecoderFuzzTest is Test {
         }
 
         bytes memory multichainMessage = abi.encode(
-            MultichainMessage({chainId: block.chainid, receiverHub: receiverHub, calls: calls})
+            MultichainMessage({
+                chainId: block.chainid,
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                calls: calls
+            })
         );
 
         bool successWith;
@@ -249,49 +256,6 @@ contract WormholeDecoderFuzzTest is Test {
         assertEq(returnDataHashWith, keccak256(returnDataWithout));
     }
 
-    function testFuzzDecodeExpiry(uint32 timestamp, uint256 warpTo) public {
-        warpTo = bound(warpTo, 1, uint256(type(uint32).max) + 2 * MSG_TIMEOUT);
-
-        vm.warp(warpTo);
-
-        address receiverHub = fixedReceiverHub;
-        MockWormhole wormhole = new MockWormhole();
-        WormholeDecoder decoder = new WormholeDecoder(senderHub, receiverHub, address(wormhole));
-
-        wormhole.setParseAndVerifyVM(
-            VerifiableMessage({
-                version: VERSION,
-                timestamp: timestamp,
-                nonce: 0,
-                emitterChainId: ETH_WORMHOLE_CHAIN_ID,
-                emitterAddress: bytes32(uint256(uint160(senderHub))),
-                sequence: 0,
-                consistencyLevel: CONSISTENCY_LEVEL,
-                payload: MULTICHAIN_MESSAGE,
-                guardianSetIndex: 0,
-                signatures: new Signature[](0),
-                hash: MESSAGE_HASH
-            }),
-            true,
-            ""
-        );
-
-        bool notExpired = uint256(timestamp) + MSG_TIMEOUT >= warpTo;
-
-        if (notExpired) {
-            vm.prank(receiverHub);
-            bytes memory decoded = decoder.decode(
-                address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM))
-            );
-
-            assertEq(decoded, MULTICHAIN_MESSAGE);
-        } else {
-            vm.prank(receiverHub);
-            vm.expectRevert(WormholeError.Expired.selector);
-            decoder.decode(address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM)));
-        }
-    }
-
     function testFuzzDecodeReplay(
         bytes32 firstHash,
         bytes32 secondHash,
@@ -310,7 +274,12 @@ contract WormholeDecoderFuzzTest is Test {
         }
 
         bytes memory multichainMessage = abi.encode(
-            MultichainMessage({chainId: block.chainid, receiverHub: receiverHub, calls: calls})
+            MultichainMessage({
+                chainId: block.chainid,
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                calls: calls
+            })
         );
 
         wormhole.setParseAndVerifyVM(
