@@ -8,6 +8,10 @@ interface ISenderHub {
     /// @param chainId The chain Id not matched.
     error EncoderNotSet(uint256 chainId);
 
+    /// @notice Thrown when a receiver hub is not set for the given chain Id.
+    /// @param chainId The chain Id not matched.
+    error ReceiverHubNotSet(uint256 chainId);
+
     /// @notice Thrown when a bridge call fails.
     /// @param bridge Bridge that threw.
     /// @param revertData Data reverted.

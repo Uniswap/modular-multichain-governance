@@ -72,8 +72,8 @@ abstract contract FxIntegrationTest is Test {
     // Byte length of the state sync for one call without data, and the longest data that keeps
     // the state sync for one call within what the encoder sends and Heimdall passes on. State
     // sync lengths are multiples of a word, the longest that fits is 29,984 bytes.
-    uint256 internal constant EMPTY_CALL_STATE_SYNC_SIZE = 384;
-    uint256 internal constant MAX_CALL_DATA_LENGTH = 29_600;
+    uint256 internal constant EMPTY_CALL_STATE_SYNC_SIZE = 448;
+    uint256 internal constant MAX_CALL_DATA_LENGTH = 29_536;
 
     uint256 internal constant FUNDING = 10 ether;
     uint256 internal constant FIRST_VALUE = 1 ether;
@@ -141,9 +141,19 @@ abstract contract FxIntegrationTest is Test {
         actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: calls});
 
         // Expect the Sender Hub and the Receiver Hub to log the same hash for the message.
-        bytes32 messageHash = keccak256(abi.encode(MultichainMessage({calls: calls})));
+        bytes32 messageHash = keccak256(
+            abi.encode(
+                MultichainMessage({
+                    chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+                })
+            )
+        );
 
-        bytes memory message = abi.encode(MultichainMessage({calls: calls}));
+        bytes memory message = abi.encode(
+            MultichainMessage({
+                chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+            })
+        );
         bytes memory stateData = abi.encode(address(senderHub), address(receiverHub), message);
         uint256 stateId = IPolygonStateSender(stateSender).counter() + 1;
 
@@ -296,7 +306,14 @@ abstract contract FxIntegrationTest is Test {
             FX_ROOT,
             abi.encodeCall(
                 IFxRoot.sendMessageToChild,
-                (address(receiverHub), abi.encode(MultichainMessage({calls: calls})))
+                (
+                    address(receiverHub),
+                    abi.encode(
+                        MultichainMessage({
+                            chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+                        })
+                    )
+                )
             ),
             0
         );
@@ -316,7 +333,11 @@ abstract contract FxIntegrationTest is Test {
             abi.encode(
                 address(impostor),
                 address(receiverHub),
-                abi.encode(MultichainMessage({calls: calls}))
+                abi.encode(
+                    MultichainMessage({
+                        chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+                    })
+                )
             )
         );
 
@@ -343,7 +364,14 @@ abstract contract FxIntegrationTest is Test {
 
         vm.prank(bob, bob);
         IFxRoot(FX_ROOT)
-            .sendMessageToChild(address(receiverHub), abi.encode(MultichainMessage({calls: calls})));
+            .sendMessageToChild(
+                address(receiverHub),
+                abi.encode(
+                    MultichainMessage({
+                        chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+                    })
+                )
+            );
 
         PolygonRelayer.StateSync[] memory syncs =
             PolygonRelayer.stateSyncs(vm.getRecordedLogs(), stateSender);
@@ -352,7 +380,15 @@ abstract contract FxIntegrationTest is Test {
         assertEq(syncs.length, 1);
         assertEq(
             syncs[0].data,
-            abi.encode(bob, address(receiverHub), abi.encode(MultichainMessage({calls: calls})))
+            abi.encode(
+                bob,
+                address(receiverHub),
+                abi.encode(
+                    MultichainMessage({
+                        chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+                    })
+                )
+            )
         );
 
         vm.selectFork(l2Fork);
@@ -381,7 +417,13 @@ abstract contract FxIntegrationTest is Test {
         MultichainAction[] memory actions = new MultichainAction[](1);
         actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: calls});
 
-        bytes32 messageHash = keccak256(abi.encode(MultichainMessage({calls: calls})));
+        bytes32 messageHash = keccak256(
+            abi.encode(
+                MultichainMessage({
+                    chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+                })
+            )
+        );
 
         vm.recordLogs();
 
@@ -580,7 +622,14 @@ abstract contract FxIntegrationTest is Test {
         // checks the size of a message.
         vm.prank(address(senderHub));
         IFxRoot(FX_ROOT)
-            .sendMessageToChild(address(receiverHub), abi.encode(MultichainMessage({calls: calls})));
+            .sendMessageToChild(
+                address(receiverHub),
+                abi.encode(
+                    MultichainMessage({
+                        chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+                    })
+                )
+            );
 
         PolygonRelayer.StateSync[] memory syncs =
             PolygonRelayer.stateSyncs(vm.getRecordedLogs(), stateSender);
@@ -591,7 +640,11 @@ abstract contract FxIntegrationTest is Test {
             abi.encode(
                 address(senderHub),
                 address(receiverHub),
-                abi.encode(MultichainMessage({calls: calls}))
+                abi.encode(
+                    MultichainMessage({
+                        chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+                    })
+                )
             )
         );
         assertEq(syncs[0].data.length, EMPTY_CALL_STATE_SYNC_SIZE + MAX_CALL_DATA_LENGTH + 32);

@@ -22,6 +22,8 @@ struct Call {
 }
 
 struct MultichainMessage {
+    uint256 chainId;
+    address receiverHub;
     Call[] calls;
 }
 

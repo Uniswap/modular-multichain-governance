@@ -29,7 +29,7 @@ contract FxEncoder is IEncoder {
     /// @dev Call value MUST be zero. The state sync the FxRoot sends for the message MUST NOT be
     ///      larger than `MAX_STATE_SYNC_SIZE`.
     /// @dev An FxRoot reaches one chain, so the chain Id is ignored.
-    /// @param receiverHub Receiver Hub on the remote chain. MUST be set on SenderHub.
+    /// @param receiverHub Receiver Hub on the remote chain.
     /// @param value Sum of the values of the calls in the message. MUST be zero.
     /// @param multichainMessage Encoded `MultichainMessage` to send to Polygon.
     /// @return Bridge call(s) for SenderHub to make.
@@ -38,7 +38,6 @@ contract FxEncoder is IEncoder {
         view
         returns (Call[] memory)
     {
-        require(receiverHub != address(0x00), InvalidReceiverHub());
         require(value == 0, InvalidCallValue());
 
         // Round the message up to whole words, as the state sync pads it.

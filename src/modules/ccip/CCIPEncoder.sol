@@ -45,7 +45,7 @@ contract CCIPEncoder is Owned(msg.sender), IEncoder {
     /// @notice Encodes a multichain message for the CCIP Router.
     /// @dev The local CCIP Router is the same for all remote networks.
     /// @param chainId Chain the message targets.
-    /// @param receiverHub Receiver Hub on the remote chain. MUST be set on SenderHub.
+    /// @param receiverHub Receiver Hub on the remote chain.
     /// @param value Sum of the values of the calls in the message. MUST be zero.
     /// @param multichainMessage Encoded `MultichainMessage` for the remote Receiver Hub.
     /// @return Bridge call(s) for SenderHub to make.
@@ -55,7 +55,6 @@ contract CCIPEncoder is Owned(msg.sender), IEncoder {
         uint256 value,
         bytes calldata multichainMessage
     ) public view returns (Call[] memory) {
-        require(receiverHub != address(0x00), InvalidReceiverHub());
         require(value == 0, InvalidCallValue());
 
         uint256 gasLimit = estimateGas(multichainMessage);

@@ -18,8 +18,8 @@ call. One `InboxEncoder` on Ethereum serves every Orbit chain, and each of those
 **Sending.** `InboxEncoder.encode` takes the sum of the action's call values, adds the gas value
 `gasLimit * maxFeePerGas + maxSubmissionCost`, and returns one bridge call:
 `Inbox.createRetryableTicket` with the arguments below and that total as its value. The `SenderHub`
-makes that call, so it is the sender the `Inbox` records. `encode` reverts with `InvalidReceiverHub`
-if the `ReceiverHub` is the zero address, and with `BridgeNotSet` if the chain ID has no `Inbox`.
+makes that call, so it is the sender the `Inbox` records. `encode` reverts with `BridgeNotSet` if
+the chain ID has no `Inbox`.
 
 | Argument                 | Value                                                    |
 | ------------------------ | -------------------------------------------------------- |
@@ -83,8 +83,8 @@ Before any message is sent, the `ReceiverHub` needs `setDecoder(0x33e52535, deco
 | Left for `data`                                                        | `117_676` |
 | The `arbitrumCall` selector                                            |       `4` |
 | Offset and length of the `multichainMessage` argument                  |      `64` |
-| ABI encoding of a `MultichainMessage` of one call, before its calldata |     `256` |
-| Most calldata a single call can carry, padded to 32 byte words         | `117_344` |
+| ABI encoding of a `MultichainMessage` of one call, before its calldata |     `320` |
+| Most calldata a single call can carry, padded to 32 byte words         | `117_280` |
 | Total message limit (`Inbox.maxDataSize`)                              | `117_964` |
 
 For an oversized message the `Inbox` reverts with `DataTooLarge`, which reverts the whole
@@ -189,7 +189,7 @@ L2, where anyone can retry by calling `ArbRetryableTx.redeem` with gas of their 
 **Sending.** Each of these reverts the whole `sendMultichainActions` batch. The `Inbox`'s errors
 arrive inside `CallFail`.
 
-- The `ReceiverHub` is the zero address (`InvalidReceiverHub`).
+- The chain has no `ReceiverHub` set on the `SenderHub` (`ReceiverHubNotSet`).
 - The chain ID has no `Inbox` set (`BridgeNotSet`).
 - The `SenderHub` has too little Ether for the call values and the gas value (`CallFail`).
 - `maxSubmissionCost` is below the submission fee, as it is when the gas parameters were never set

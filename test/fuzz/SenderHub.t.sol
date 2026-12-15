@@ -187,6 +187,24 @@ contract SenderHubFuzzTest is Test {
         assertEq(totalForwarded, msgValue - address(senderHub).balance);
     }
 
+    function testFuzzSendMultichainActionsReceiverHubNotSet(uint256 chainId) public {
+        vm.prank(admin);
+        SenderHub senderHub = new SenderHub();
+
+        MockEncoder encoder = new MockEncoder();
+
+        vm.prank(admin);
+        senderHub.setEncoder(chainId, address(encoder));
+
+        MultichainAction[] memory actions = new MultichainAction[](1);
+        actions[0].chainId = chainId;
+        actions[0].calls = new Call[](0);
+
+        vm.prank(admin);
+        vm.expectRevert(abi.encodeWithSelector(ISenderHub.ReceiverHubNotSet.selector, chainId));
+        senderHub.sendMultichainActions(actions);
+    }
+
     function testFuzzSendMultichainActionsEncodesMessage(
         uint256 chainId,
         uint256 callCount,
@@ -220,7 +238,13 @@ contract SenderHubFuzzTest is Test {
         assertEq(encoder.lastReceiverHub(), fixedReceiverHub);
         assertEq(
             encoder.lastMultichainMessage(),
-            abi.encode(MultichainMessage({calls: actions[0].calls}))
+            abi.encode(
+                MultichainMessage({
+                    chainId: actions[0].chainId,
+                    receiverHub: senderHub.receiverHubs(actions[0].chainId),
+                    calls: actions[0].calls
+                })
+            )
         );
     }
 
@@ -259,7 +283,15 @@ contract SenderHubFuzzTest is Test {
         emit ISenderHub.MultichainMessageSent(
             chainId,
             address(bridge),
-            keccak256(abi.encode(MultichainMessage({calls: actions[0].calls}))),
+            keccak256(
+                abi.encode(
+                    MultichainMessage({
+                        chainId: actions[0].chainId,
+                        receiverHub: senderHub.receiverHubs(actions[0].chainId),
+                        calls: actions[0].calls
+                    })
+                )
+            ),
             address(encoder)
         );
 
@@ -324,6 +356,9 @@ contract SenderHubFuzzTest is Test {
 
         vm.prank(owner);
         senderHub.setEncoder(CHAIN_ID, address(encoder));
+
+        vm.prank(owner);
+        senderHub.setReceiverHub(CHAIN_ID, fixedReceiverHub);
 
         MultichainAction[] memory actions = new MultichainAction[](1);
         actions[0].chainId = CHAIN_ID;

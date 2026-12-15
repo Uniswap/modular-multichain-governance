@@ -44,7 +44,8 @@ chains. Wormhole and CCIP are attestation bridges using offchain signatures of
 ### Encoding Mechanism
 
 Each bridge has a unique function to call to bridge data. The `Encoder` modules on the `SenderHub`
-handle this. Within each bridge function is a `data` parameter containing the encoded `MultichainMessage`.
+handle this. Within each bridge function is a `data` parameter containing the encoded
+`MultichainMessage`.
 
 > Note: Data sent to the bridge on L1 DOES NOT necessarily match data forwarded on L2.
 
@@ -112,7 +113,7 @@ Additionally, for some bridges, the original sender, `SenderHub`, must be valida
 ### Routing
 
 Native L2 bridges can only route from L1 to its respective L2, though attestation bridges may route
-to arbitrarily many chains, so `Encoder` and `Decoder` manage routing.
+to arbitrarily many chains, so the `Encoder` picks the bridge's route to the target chain.
 
 Some bridges also use unique chain identifiers that are not EIP-155 chain ID's. The multichain
 actions from `SenderHub` always use EIP-155 chain ID's so the details of chain identifiers are
@@ -121,12 +122,18 @@ abstracted away.
 | Bridge         | Chain ID Type    | Routing mechanism      |
 | -------------- | ---------------- | ---------------------- |
 | CCIP           | "Chain Selector" | Sending side parameter |
-| Wormhole       | EIP-155          | Embedded in payload    |
+| Wormhole       | EIP-155          | Not addressed          |
 | Arbitrum Orbit | EIP-155          | Intrinsic              |
 | OP Stack       | EIP-155          | Intrinsic              |
 | Polygon Fx     | EIP-155          | Intrinsic              |
 
-> Note: Wormhole has a non-EIP-155 chain identifier system, but we bypass this and use EIP-155.
+Every `MultichainMessage` is bound to an EIP-155 chain ID and a `ReceiverHub`, and the `ReceiverHub`
+reverts on a message bound elsewhere, whichever bridge carried it. A bridge that does not address
+its messages, such as Wormhole, needs no routing of its own.
+
+> Note: Wormhole has its own chain identifiers. The destination uses EIP-155 like every other
+> bridge, and the `WormholeDecoder` uses Wormhole's identifier only to check that a message was
+> published on Ethereum. See [Authentication](#authentication).
 
 ### Fees
 

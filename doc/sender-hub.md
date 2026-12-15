@@ -20,12 +20,14 @@ Each chain ID has one encoder, so changing a chain's bridge means pointing it at
 `sendMultichainActions(actions)` is owner-only and payable. For each action it:
 
 1. Looks up the encoder for `action.chainId`, and reverts with `EncoderNotSet` if there is none.
-2. Encodes the action's calls once as a `MultichainMessage` and sums their values.
-3. Calls `encoder.encode(chainId, receiverHubs[chainId], value, multichainMessage)`, which returns a
+2. Looks up `receiverHubs[chainId]`, and reverts with `ReceiverHubNotSet` if there is none.
+3. Encodes the action's calls once as a `MultichainMessage` bound to `chainId` and
+   `receiverHubs[chainId]`, and sums their values.
+4. Calls `encoder.encode(chainId, receiverHubs[chainId], value, multichainMessage)`, which returns a
    list of `Call`s (`target`, `value`, `data`) addressed to the bridge. Encoders carry the message
    without reading the calls.
-4. Makes each call with its value, and reverts with `CallFail(bridge, revertData)` if one fails.
-5. Emits `MultichainMessageSent(chainId, bridge, messageHash, encoder)` for each call made, where
+5. Makes each call with its value, and reverts with `CallFail(bridge, revertData)` if one fails.
+6. Emits `MultichainMessageSent(chainId, bridge, messageHash, encoder)` for each call made, where
    `messageHash` is `keccak256` of the encoded `MultichainMessage`.
 
 The hub makes the bridge calls itself instead of leaving them to the encoder, so the sender every
@@ -48,6 +50,7 @@ reverted with its Ether, and is sent again with its own.
 ## Notes
 
 - The batch is atomic. One failed encode or bridge call reverts every action in it.
-- The hub does not check that a `ReceiverHub` is set. Encoders that need one revert with
-  `InvalidReceiverHub`.
+- The hub checks that a `ReceiverHub` is set, because every message is bound to one. A message
+  bound to the zero address could never run, and a Wormhole message would still be published and
+  its fee paid.
 - The hub has no `receive` function, so it takes Ether only through `sendMultichainActions`.

@@ -52,7 +52,9 @@ contract CCIPDecoderFuzzTest is Test {
                 calls[i] = Call({target: vm.addr(i + 1), value: i, data: abi.encode(i)});
             }
 
-            multichainMessage = abi.encode(MultichainMessage({calls: calls}));
+            multichainMessage = abi.encode(
+                MultichainMessage({chainId: block.chainid, receiverHub: receiverHub, calls: calls})
+            );
         }
 
         bytes memory payload = abi.encodeCall(

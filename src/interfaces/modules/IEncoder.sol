@@ -4,9 +4,6 @@ pragma solidity ^0.8.37;
 import {Call} from "src/types/Call.sol";
 
 interface IEncoder {
-    /// @notice Thrown when a receiver hub required by the module is not set.
-    error InvalidReceiverHub();
-
     /// @notice Thrown when the call value is invalid.
     /// @dev This handles the case where some bridges disallow non-zero call values in messages.
     error InvalidCallValue();

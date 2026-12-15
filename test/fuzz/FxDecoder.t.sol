@@ -39,7 +39,9 @@ contract FxDecoderFuzzTest is Test {
             calls[i] = Call({target: vm.addr(i + 1), value: i, data: abi.encode(i)});
         }
 
-        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({chainId: block.chainid, receiverHub: receiverHub, calls: calls})
+        );
 
         bytes memory payload = abi.encodeCall(
             IFxMessageProcessor.processMessageFromRoot, (stateId, rootSender, multichainMessage)

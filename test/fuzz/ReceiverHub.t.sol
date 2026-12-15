@@ -130,7 +130,13 @@ contract ReceiverHubFuzzTest is Test {
         vm.expectEmit(address(receiverHub));
         emit IReceiverHub.MultichainMessageReceived(
             selector,
-            keccak256(abi.encode(MultichainMessage({calls: calls}))),
+            keccak256(
+                abi.encode(
+                    MultichainMessage({
+                        chainId: block.chainid, receiverHub: address(receiverHub), calls: calls
+                    })
+                )
+            ),
             caller,
             address(decoder)
         );
@@ -146,6 +152,61 @@ contract ReceiverHubFuzzTest is Test {
 
         for (uint256 i; i < callCount; i++) {
             assertEq(target.dataAt(i), abi.encode(i));
+        }
+    }
+
+    function testFuzzFallbackDestination(
+        uint64 localChainId,
+        uint256 chainId,
+        address boundReceiverHub,
+        bool chainMatches,
+        bool receiverHubMatches
+    ) public {
+        vm.chainId(bound(localChainId, 1, type(uint64).max));
+
+        vm.prank(admin);
+        ReceiverHub receiverHub = new ReceiverHub();
+
+        MockDecoder decoder = new MockDecoder();
+        MockTarget target = new MockTarget();
+
+        vm.prank(admin);
+        receiverHub.setDecoder(DECODER_SELECTOR, address(decoder));
+
+        if (chainMatches) chainId = block.chainid;
+        else if (chainId == block.chainid) chainId ^= 1;
+
+        if (receiverHubMatches) {
+            boundReceiverHub = address(receiverHub);
+        } else if (boundReceiverHub == address(receiverHub)) {
+            boundReceiverHub = address(uint160(boundReceiverHub) ^ 1);
+        }
+
+        Call[] memory calls = new Call[](1);
+        calls[0] = Call({target: address(target), value: 0, data: abi.encode(chainId)});
+        decoder.setReturnMultichainMessage(
+            abi.encode(
+                MultichainMessage({chainId: chainId, receiverHub: boundReceiverHub, calls: calls})
+            )
+        );
+
+        (bool success, bytes memory returnData) =
+            address(receiverHub).call(abi.encodePacked(DECODER_SELECTOR));
+
+        if (!chainMatches) {
+            assertFalse(success);
+            assertEq(
+                returnData, abi.encodeWithSelector(IReceiverHub.NotToThisChain.selector, chainId)
+            );
+        } else if (!receiverHubMatches) {
+            assertFalse(success);
+            assertEq(
+                returnData,
+                abi.encodeWithSelector(IReceiverHub.NotToReceiverHub.selector, boundReceiverHub)
+            );
+        } else {
+            assertTrue(success);
+            assertEq(target.callCount(), 1);
         }
     }
 

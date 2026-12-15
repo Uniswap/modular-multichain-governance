@@ -55,7 +55,7 @@ contract L1CrossDomainMessengerEncoder is Owned(msg.sender), IEncoder {
     /// @dev The value is the sum of all call values, the messenger forwards all of it.
     /// @dev The data is the message behind a `crossDomainMessengerCall` function selector.
     /// @param chainId OP Stack chain the message targets.
-    /// @param receiverHub Receiver Hub on the remote chain. MUST be set on SenderHub.
+    /// @param receiverHub Receiver Hub on the remote chain.
     /// @param value Sum of the values of the calls in the message.
     /// @param multichainMessage Encoded `MultichainMessage` to send to the OP Stack chain.
     /// @return Bridge call(s) for SenderHub to make.
@@ -65,8 +65,6 @@ contract L1CrossDomainMessengerEncoder is Owned(msg.sender), IEncoder {
         uint256 value,
         bytes calldata multichainMessage
     ) public view returns (Call[] memory) {
-        require(receiverHub != address(0x00), InvalidReceiverHub());
-
         address messenger = messengers[chainId];
 
         require(messenger != address(0x00), BridgeNotSet());

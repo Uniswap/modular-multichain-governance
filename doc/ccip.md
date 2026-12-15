@@ -15,8 +15,7 @@ chains has its own `CCIPDecoder`. Both are in `src/modules/ccip/`.
 
 **Sending.** `CCIPEncoder.encode` builds the `EVM2AnyMessage` below, quotes its fee with
 `Router.getFee`, and returns one bridge call: `Router.ccipSend(chainSelector, message)` with the fee
-as its value. The `SenderHub` makes that call, so it is the sender CCIP records. `encode` reverts
-with `InvalidReceiverHub` if the `ReceiverHub` is the zero address.
+as its value. The `SenderHub` makes that call, so it is the sender CCIP records.
 
 | Field          | Value                                                                       |
 | -------------- | --------------------------------------------------------------------------- |
@@ -81,8 +80,8 @@ it needs `setSupportsInterface(0x85572ffb, true)` for `IAny2EVMMessageReceiver`.
 | Header                                                                 |    `183` |
 | Attestation (a version tag, a length, and nine 64 byte signatures)     |    `582` |
 | Left for `data`, which is the encoded `MultichainMessage`              | `31_235` |
-| ABI encoding of a `MultichainMessage` of one call, before its calldata |    `256` |
-| Most calldata a single call can carry, padded to 32 byte words         | `30_976` |
+| ABI encoding of a `MultichainMessage` of one call, before its calldata |    `320` |
+| Most calldata a single call can carry, padded to 32 byte words         | `30_912` |
 | Total Message limit                                                    | `32_000` |
 
 For an oversized message `getFee` reverts with `MessageTooLarge`, which reverts the whole
@@ -157,7 +156,7 @@ and anyone can retry by calling `execute` again with the same message and attest
 
 **Sending.** Each of these reverts the whole `sendMultichainActions` batch.
 
-- The `ReceiverHub` is the zero address (`InvalidReceiverHub`).
+- The chain has no `ReceiverHub` set on the `SenderHub` (`ReceiverHubNotSet`).
 - A call carries value (`InvalidCallValue`).
 - The chain ID has no chain selector set (`UnsupportedDestinationChain` from `getFee`).
 - The message is over `32_000` bytes (`MessageTooLarge` from `getFee`).

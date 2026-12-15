@@ -17,8 +17,7 @@ bridge. Both are in `src/modules/fx/`.
 
 **Sending.** `FxEncoder.encode` checks the message's value and size, then returns one bridge call:
 `FxRoot.sendMessageToChild(target, data)` with no value. The `SenderHub` makes that call, so it is
-the sender the `FxRoot` records. `encode` reverts with `InvalidReceiverHub` if the `ReceiverHub` is
-the zero address.
+the sender the `FxRoot` records.
 
 | Argument | Value               |
 | -------- | ------------------- |
@@ -73,8 +72,8 @@ intrinsic selector and the module defines no `fxCall()` wrapper.
 | Part                                                                   |    Bytes |
 | ---------------------------------------------------------------------- | -------: |
 | Header (the `FxRoot`'s caller, the target, an offset, a length)        |    `128` |
-| ABI encoding of a `MultichainMessage` of one call, before its calldata |    `256` |
-| Most calldata a single call can carry, padded to 32 byte words         | `29_600` |
+| ABI encoding of a `MultichainMessage` of one call, before its calldata |    `320` |
+| Most calldata a single call can carry, padded to 32 byte words         | `29_536` |
 | Largest state sync the encoder sends, sizes being whole words          | `29_984` |
 | State sync limit                                                       | `30_000` |
 
@@ -123,10 +122,10 @@ tests' traces, in the replay where the first attempt fails.
 
 | Action in the fork tests                                     | Gas it needs | First attempt   |
 | ------------------------------------------------------------ | -----------: | --------------- |
-| `PoolManager.setProtocolFeeController`                       |     `37_167` | Succeeds        |
-| One call that uses `96_092` gas                              |    `124_125` | Succeeds        |
-| Three calls that use `148_876` gas between them              |    `186_949` | Runs out of gas |
-| One call to an empty account with `29_600` bytes of calldata |    `493_989` | Runs out of gas |
+| `PoolManager.setProtocolFeeController`                       |     `38_577` | Succeeds        |
+| One call that uses `96_092` gas                              |    `125_534` | Succeeds        |
+| Three calls that use `148_876` gas between them              |    `188_360` | Runs out of gas |
+| One call to an empty account with `29_536` bytes of calldata |    `494_447` | Runs out of gas |
 
 > Note: An action that needs more than `160_000` gas is accepted on L1 and fails on Polygon with
 > none of its calls made. It executes only when someone [replays](#retries) it. Size an action with
@@ -172,7 +171,7 @@ as the `StateSender` logged it on L1.
 
 **Sending.** Each of these reverts the whole `sendMultichainActions` batch.
 
-- The `ReceiverHub` is the zero address (`InvalidReceiverHub`).
+- The chain has no `ReceiverHub` set on the `SenderHub` (`ReceiverHubNotSet`).
 - A call carries value (`InvalidCallValue`).
 - The state sync would be over `30_000` bytes (`StateSyncTooLarge`).
 

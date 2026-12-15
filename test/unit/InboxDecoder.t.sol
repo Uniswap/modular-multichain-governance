@@ -45,7 +45,9 @@ contract InboxDecoderTest is Test {
     function testDecode() public {
         Call[] memory calls = new Call[](1);
         calls[0] = Call({target: callTargetA, value: FIRST_VALUE, data: CALL_DATA});
-        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({chainId: block.chainid, receiverHub: receiverHub, calls: calls})
+        );
 
         vm.prank(receiverHub);
         bytes memory decoded = decoder.decode(
@@ -75,7 +77,11 @@ contract InboxDecoderTest is Test {
     }
 
     function testDecodeCallerNotReceiverHub() public {
-        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: new Call[](0)}));
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({
+                chainId: block.chainid, receiverHub: receiverHub, calls: new Call[](0)
+            })
+        );
 
         vm.prank(bob);
         vm.expectRevert(IDecoder.CallerNotReceiverHub.selector);
@@ -85,7 +91,11 @@ contract InboxDecoderTest is Test {
     }
 
     function testDecodeNotFromSenderHub() public {
-        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: new Call[](0)}));
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({
+                chainId: block.chainid, receiverHub: receiverHub, calls: new Call[](0)
+            })
+        );
 
         vm.prank(receiverHub);
         vm.expectRevert(IDecoder.NotFromSenderHub.selector);
@@ -93,7 +103,11 @@ contract InboxDecoderTest is Test {
     }
 
     function testDecodeUnaliasedSenderHub() public {
-        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: new Call[](0)}));
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({
+                chainId: block.chainid, receiverHub: receiverHub, calls: new Call[](0)
+            })
+        );
 
         vm.prank(receiverHub);
         vm.expectRevert(IDecoder.NotFromSenderHub.selector);
@@ -121,7 +135,11 @@ contract InboxDecoderTest is Test {
     }
 
     function testDecodeInvalidSelector() public {
-        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: new Call[](0)}));
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({
+                chainId: block.chainid, receiverHub: receiverHub, calls: new Call[](0)
+            })
+        );
 
         vm.prank(receiverHub);
         vm.expectRevert(IDecoder.InvalidSelector.selector);
@@ -160,7 +178,9 @@ contract InboxDecoderTest is Test {
 
         Call[] memory calls = new Call[](1);
         calls[0] = Call({target: callTargetA, value: 0, data: CALL_DATA});
-        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({chainId: block.chainid, receiverHub: receiverHub, calls: calls})
+        );
 
         vm.prank(receiverHub);
         bytes memory decoded = wrapping.decode(

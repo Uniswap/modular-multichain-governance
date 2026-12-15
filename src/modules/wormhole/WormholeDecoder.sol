@@ -41,7 +41,7 @@ contract WormholeDecoder is IDecoder {
     /// @dev Anyone can relay a message.
     /// @dev Verification and message format is checked by Wormhole core.
     /// @dev `vm.emitterChainId` refers to the Wormhole-defined "chainId" system, which is separate
-    ///      from the EIP-155 chain Id. The `receiverChainId` refers to the EIP-155 chain Id.
+    ///      from the EIP-155 chain Id. The Receiver Hub checks the chain the message targets.
     /// @dev Each hash is consumed at most once, so a Verifiable Message cannot be replayed.
     /// @param data Encoded `wormholeCall` function.
     /// @return Encoded `MultichainMessage`, as SenderHub sent it.
@@ -63,13 +63,10 @@ contract WormholeDecoder is IDecoder {
         require(vm.emitterChainId == ETH_WORMHOLE_CHAIN_ID, WormholeError.NotFromEthereum());
         require(vm.timestamp + MSG_TIMEOUT >= block.timestamp, WormholeError.Expired());
 
-        (uint256 receiverChainId, bytes memory multichainMessage) =
-            abi.decode(vm.payload, (uint256, bytes));
-        require(receiverChainId == block.chainid, WormholeError.NotToThisChain());
         require(!consumed[vm.hash], WormholeError.AlreadyConsumed());
 
         consumed[vm.hash] = true;
 
-        return multichainMessage;
+        return vm.payload;
     }
 }

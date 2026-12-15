@@ -109,7 +109,9 @@ contract L1CrossDomainMessengerEncoderFuzzTest is Test {
             calls[i] = Call({target: vm.addr(i + 1), value: callValue, data: abi.encode(i)});
         }
 
-        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({chainId: chainId, receiverHub: receiverHub, calls: calls})
+        );
 
         Call[] memory bridgeCalls = encoder.encode(chainId, receiverHub, value, multichainMessage);
 
@@ -169,16 +171,6 @@ contract L1CrossDomainMessengerEncoderFuzzTest is Test {
                 )
             )
         );
-    }
-
-    function testFuzzEncodeReceiverHubZero(uint256 chainId, bytes calldata multichainMessage)
-        public
-    {
-        vm.prank(admin);
-        L1CrossDomainMessengerEncoder encoder = new L1CrossDomainMessengerEncoder();
-
-        vm.expectRevert(IEncoder.InvalidReceiverHub.selector);
-        encoder.encode(chainId, address(0x00), 0, multichainMessage);
     }
 
     function testFuzzEncodeBridgeNotSet(

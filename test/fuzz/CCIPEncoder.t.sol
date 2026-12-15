@@ -77,7 +77,9 @@ contract CCIPEncoderFuzzTest is Test {
         for (uint256 i; i < callCount; i++) {
             calls[i] = Call({target: vm.addr(i + 1), value: 0, data: abi.encode(i)});
         }
-        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({chainId: chainId, receiverHub: receiverHub, calls: calls})
+        );
 
         Call[] memory bridgeCalls = encoder.encode(chainId, receiverHub, 0, multichainMessage);
 
@@ -151,29 +153,12 @@ contract CCIPEncoderFuzzTest is Test {
         for (uint256 i; i < callCount; i++) {
             calls[i] = Call({target: vm.addr(i + 1), value: 0, data: abi.encode(i)});
         }
-        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({chainId: CHAIN_ID, receiverHub: fixedReceiverHub, calls: calls})
+        );
 
         vm.expectRevert(IEncoder.InvalidCallValue.selector);
         encoder.encode(CHAIN_ID, fixedReceiverHub, value, multichainMessage);
-    }
-
-    function testFuzzEncodeReceiverHubZero(uint256 chainId, uint256 callCount, uint256 value)
-        public
-    {
-        callCount = bound(callCount, 0, 8);
-
-        MockRouter router = new MockRouter();
-        vm.prank(admin);
-        CCIPEncoder encoder = new CCIPEncoder(address(router));
-
-        Call[] memory calls = new Call[](callCount);
-        for (uint256 i; i < callCount; i++) {
-            calls[i] = Call({target: vm.addr(i + 1), value: i, data: abi.encode(i)});
-        }
-        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
-
-        vm.expectRevert(IEncoder.InvalidReceiverHub.selector);
-        encoder.encode(chainId, address(0x00), value, multichainMessage);
     }
 
     function testFuzzEstimateGas(bytes calldata multichainMessage) public {

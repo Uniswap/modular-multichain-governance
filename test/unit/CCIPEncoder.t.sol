@@ -112,7 +112,9 @@ contract CCIPEncoderTest is Test {
 
         Call[] memory calls = new Call[](1);
         calls[0] = Call({target: callTargetA, value: 0, data: CALL_DATA});
-        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({chainId: CHAIN_ID, receiverHub: receiverHub, calls: calls})
+        );
 
         Call[] memory bridgeCalls = encoder.encode(CHAIN_ID, receiverHub, 0, multichainMessage);
 
@@ -159,38 +161,18 @@ contract CCIPEncoderTest is Test {
         );
     }
 
-    function testEncodeReceiverHubZero() public {
-        vm.prank(admin);
-        encoder.setCcipChainSelector(CHAIN_ID, CCIP_SELECTOR);
-
-        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: new Call[](0)}));
-
-        vm.expectRevert(IEncoder.InvalidReceiverHub.selector);
-        encoder.encode(CHAIN_ID, address(0x00), 0, multichainMessage);
-    }
-
     function testEncodeInvalidCallValue() public {
         vm.prank(admin);
         encoder.setCcipChainSelector(CHAIN_ID, CCIP_SELECTOR);
 
         Call[] memory calls = new Call[](1);
         calls[0] = Call({target: callTargetA, value: 1, data: CALL_DATA});
-        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({chainId: CHAIN_ID, receiverHub: receiverHub, calls: calls})
+        );
 
         vm.expectRevert(IEncoder.InvalidCallValue.selector);
         encoder.encode(CHAIN_ID, receiverHub, 1, multichainMessage);
-    }
-
-    function testEncodeCheckOrder() public {
-        vm.prank(admin);
-        encoder.setCcipChainSelector(CHAIN_ID, CCIP_SELECTOR);
-
-        Call[] memory calls = new Call[](1);
-        calls[0] = Call({target: callTargetA, value: CALL_VALUE, data: CALL_DATA});
-        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
-
-        vm.expectRevert(IEncoder.InvalidReceiverHub.selector);
-        encoder.encode(CHAIN_ID, address(0x00), CALL_VALUE, multichainMessage);
     }
 
     function testEncodeCheckOrderBeforeGetFee() public {
@@ -199,14 +181,11 @@ contract CCIPEncoderTest is Test {
 
         router.setFeeRevert(true, abi.encodeWithSelector(RouterUnreachable.selector));
 
-        bytes memory emptyMessage = abi.encode(MultichainMessage({calls: new Call[](0)}));
-
-        vm.expectRevert(IEncoder.InvalidReceiverHub.selector);
-        encoder.encode(CHAIN_ID, address(0x00), 0, emptyMessage);
-
         Call[] memory calls = new Call[](1);
         calls[0] = Call({target: callTargetA, value: 1, data: CALL_DATA});
-        bytes memory valueBearing = abi.encode(MultichainMessage({calls: calls}));
+        bytes memory valueBearing = abi.encode(
+            MultichainMessage({chainId: CHAIN_ID, receiverHub: receiverHub, calls: calls})
+        );
 
         vm.expectRevert(IEncoder.InvalidCallValue.selector);
         encoder.encode(CHAIN_ID, receiverHub, 1, valueBearing);
@@ -215,7 +194,9 @@ contract CCIPEncoderTest is Test {
     function testEncodeChainSelectorNotSet() public {
         router.setFee(FEE);
 
-        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: new Call[](0)}));
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({chainId: CHAIN_ID, receiverHub: receiverHub, calls: new Call[](0)})
+        );
 
         Call[] memory bridgeCalls = encoder.encode(CHAIN_ID, receiverHub, 0, multichainMessage);
 
@@ -239,7 +220,9 @@ contract CCIPEncoderTest is Test {
 
         router.setFee(FEE);
 
-        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: new Call[](0)}));
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({chainId: CHAIN_ID, receiverHub: receiverHub, calls: new Call[](0)})
+        );
 
         Call[] memory bridgeCalls = encoder.encode(CHAIN_ID, receiverHub, 0, multichainMessage);
 
@@ -268,7 +251,9 @@ contract CCIPEncoderTest is Test {
         calls[0] = Call({target: callTargetA, value: 0, data: FIRST_DATA});
         calls[1] = Call({target: callTargetB, value: 0, data: SECOND_DATA});
         calls[2] = Call({target: callTargetC, value: 0, data: ""});
-        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({chainId: CHAIN_ID, receiverHub: receiverHub, calls: calls})
+        );
 
         Call[] memory bridgeCalls = encoder.encode(CHAIN_ID, receiverHub, 0, multichainMessage);
 
@@ -293,7 +278,9 @@ contract CCIPEncoderTest is Test {
 
         router.setFee(0);
 
-        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: new Call[](0)}));
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({chainId: CHAIN_ID, receiverHub: receiverHub, calls: new Call[](0)})
+        );
 
         Call[] memory bridgeCalls = encoder.encode(CHAIN_ID, receiverHub, 0, multichainMessage);
 
@@ -306,7 +293,9 @@ contract CCIPEncoderTest is Test {
 
         router.setFeeRevert(true, abi.encodeWithSelector(RouterUnreachable.selector));
 
-        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: new Call[](0)}));
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({chainId: CHAIN_ID, receiverHub: receiverHub, calls: new Call[](0)})
+        );
 
         vm.expectRevert(RouterUnreachable.selector);
         encoder.encode(CHAIN_ID, receiverHub, 0, multichainMessage);
@@ -319,7 +308,9 @@ contract CCIPEncoderTest is Test {
         vm.prank(admin);
         eoaRouterEncoder.setCcipChainSelector(CHAIN_ID, CCIP_SELECTOR);
 
-        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: new Call[](0)}));
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({chainId: CHAIN_ID, receiverHub: receiverHub, calls: new Call[](0)})
+        );
 
         assertEq(routerEoa.code.length, 0);
 
@@ -334,7 +325,9 @@ contract CCIPEncoderTest is Test {
         vm.prank(admin);
         encoder.setCcipChainSelector(CHAIN_ID, CCIP_SELECTOR);
 
-        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: new Call[](0)}));
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({chainId: CHAIN_ID, receiverHub: receiverHub, calls: new Call[](0)})
+        );
 
         vm.prank(bob);
         Call[] memory bridgeCalls = encoder.encode(CHAIN_ID, receiverHub, 0, multichainMessage);
@@ -343,7 +336,9 @@ contract CCIPEncoderTest is Test {
     }
 
     function testEstimateGas() public view {
-        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: new Call[](0)}));
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({chainId: CHAIN_ID, receiverHub: receiverHub, calls: new Call[](0)})
+        );
 
         assertEq(encoder.estimateGas(multichainMessage), ESTIMATED_GAS);
     }

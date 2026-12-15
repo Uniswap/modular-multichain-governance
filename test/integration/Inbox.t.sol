@@ -76,7 +76,7 @@ abstract contract InboxIntegrationTest is Test {
     uint256 internal constant TICKET_HEADER_LENGTH = 288;
 
     // Most call data one call can carry, a multiple of 32 bytes, as `doc/arbitrum-orbit.md` derives.
-    uint256 internal constant MAX_CALL_DATA_LENGTH = 117_344;
+    uint256 internal constant MAX_CALL_DATA_LENGTH = 117_280;
 
     uint256 internal constant FUNDING = 10 ether;
     uint256 internal constant FIRST_VALUE = 1 ether;
@@ -151,10 +151,21 @@ abstract contract InboxIntegrationTest is Test {
         actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: calls});
 
         // Expect the Sender Hub and the Receiver Hub to log the same hash for the message.
-        bytes32 messageHash = keccak256(abi.encode(MultichainMessage({calls: calls})));
+        bytes32 messageHash = keccak256(
+            abi.encode(
+                MultichainMessage({
+                    chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+                })
+            )
+        );
 
         bytes memory message = abi.encodeCall(
-            IArbitrumCalls.arbitrumCall, (abi.encode(MultichainMessage({calls: calls})))
+            IArbitrumCalls.arbitrumCall,
+            (abi.encode(
+                    MultichainMessage({
+                        chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+                    })
+                ))
         );
         uint256 messageNum = IArbitrumBridge(bridge).delayedMessageCount();
 
@@ -402,7 +413,14 @@ abstract contract InboxIntegrationTest is Test {
                     GAS_LIMIT,
                     MAX_FEE_PER_GAS,
                     abi.encodeCall(
-                        IArbitrumCalls.arbitrumCall, (abi.encode(MultichainMessage({calls: calls})))
+                        IArbitrumCalls.arbitrumCall,
+                        (abi.encode(
+                                MultichainMessage({
+                                    chainId: L2_CHAIN_ID,
+                                    receiverHub: address(receiverHub),
+                                    calls: calls
+                                })
+                            ))
                     )
                 )
             ),
@@ -449,7 +467,12 @@ abstract contract InboxIntegrationTest is Test {
             GAS_LIMIT,
             MAX_FEE_PER_GAS,
             abi.encodeCall(
-                IArbitrumCalls.arbitrumCall, (abi.encode(MultichainMessage({calls: calls})))
+                IArbitrumCalls.arbitrumCall,
+                (abi.encode(
+                        MultichainMessage({
+                            chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+                        })
+                    ))
             )
         );
 
@@ -486,7 +509,13 @@ abstract contract InboxIntegrationTest is Test {
         MultichainAction[] memory actions = new MultichainAction[](1);
         actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: calls});
 
-        bytes32 messageHash = keccak256(abi.encode(MultichainMessage({calls: calls})));
+        bytes32 messageHash = keccak256(
+            abi.encode(
+                MultichainMessage({
+                    chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+                })
+            )
+        );
 
         vm.recordLogs();
 
@@ -642,7 +671,12 @@ abstract contract InboxIntegrationTest is Test {
         actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: calls});
 
         bytes memory message = abi.encodeCall(
-            IArbitrumCalls.arbitrumCall, (abi.encode(MultichainMessage({calls: calls})))
+            IArbitrumCalls.arbitrumCall,
+            (abi.encode(
+                    MultichainMessage({
+                        chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+                    })
+                ))
         );
         uint256 submissionFee =
             IArbitrumInbox(INBOX).calculateRetryableSubmissionFee(message.length, 0);
@@ -698,7 +732,12 @@ abstract contract InboxIntegrationTest is Test {
         actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: calls});
 
         bytes memory message = abi.encodeCall(
-            IArbitrumCalls.arbitrumCall, (abi.encode(MultichainMessage({calls: calls})))
+            IArbitrumCalls.arbitrumCall,
+            (abi.encode(
+                    MultichainMessage({
+                        chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+                    })
+                ))
         );
         uint256 submissionFee =
             IArbitrumInbox(INBOX).calculateRetryableSubmissionFee(message.length, 0);
@@ -735,7 +774,12 @@ abstract contract InboxIntegrationTest is Test {
         actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: calls});
 
         bytes memory message = abi.encodeCall(
-            IArbitrumCalls.arbitrumCall, (abi.encode(MultichainMessage({calls: calls})))
+            IArbitrumCalls.arbitrumCall,
+            (abi.encode(
+                    MultichainMessage({
+                        chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+                    })
+                ))
         );
         uint256 submissionFee =
             IArbitrumInbox(INBOX).calculateRetryableSubmissionFee(message.length, 0);
@@ -771,7 +815,12 @@ abstract contract InboxIntegrationTest is Test {
         actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: calls});
 
         bytes memory message = abi.encodeCall(
-            IArbitrumCalls.arbitrumCall, (abi.encode(MultichainMessage({calls: calls})))
+            IArbitrumCalls.arbitrumCall,
+            (abi.encode(
+                    MultichainMessage({
+                        chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+                    })
+                ))
         );
         uint256 submissionFee =
             IArbitrumInbox(INBOX).calculateRetryableSubmissionFee(message.length, 0);
@@ -799,7 +848,11 @@ abstract contract InboxIntegrationTest is Test {
         MultichainAction[] memory actions = new MultichainAction[](1);
         actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: calls});
 
-        bytes memory message = abi.encode(MultichainMessage({calls: calls}));
+        bytes memory message = abi.encode(
+            MultichainMessage({
+                chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+            })
+        );
 
         vm.prank(admin);
         vm.expectRevert(
@@ -834,7 +887,11 @@ abstract contract InboxIntegrationTest is Test {
         MultichainAction[] memory actions = new MultichainAction[](1);
         actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: calls});
 
-        bytes memory message = abi.encode(MultichainMessage({calls: calls}));
+        bytes memory message = abi.encode(
+            MultichainMessage({
+                chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+            })
+        );
 
         vm.prank(admin);
         vm.expectRevert(
@@ -895,7 +952,12 @@ abstract contract InboxIntegrationTest is Test {
         actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: calls});
 
         bytes memory message = abi.encodeCall(
-            IArbitrumCalls.arbitrumCall, (abi.encode(MultichainMessage({calls: calls})))
+            IArbitrumCalls.arbitrumCall,
+            (abi.encode(
+                    MultichainMessage({
+                        chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+                    })
+                ))
         );
         uint256 maxDataSize = IArbitrumInbox(INBOX).maxDataSize();
 
@@ -944,7 +1006,12 @@ abstract contract InboxIntegrationTest is Test {
         actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: calls});
 
         bytes memory message = abi.encodeCall(
-            IArbitrumCalls.arbitrumCall, (abi.encode(MultichainMessage({calls: calls})))
+            IArbitrumCalls.arbitrumCall,
+            (abi.encode(
+                    MultichainMessage({
+                        chainId: L2_CHAIN_ID, receiverHub: address(receiverHub), calls: calls
+                    })
+                ))
         );
 
         // One more byte of call data pads to another word, which takes the message over the limit.

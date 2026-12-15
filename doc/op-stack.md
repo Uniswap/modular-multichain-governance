@@ -19,8 +19,7 @@ them, and each chain has its own `L1CrossDomainMessengerDecoder`. Both are in
 **Sending.** `L1CrossDomainMessengerEncoder.encode` looks up the chain's `L1CrossDomainMessenger`
 and returns one bridge call: `sendMessage(target, message, minGasLimit)` on it, built as below. The
 `SenderHub` makes that call, so it is the sender the messenger records. `encode` reverts with
-`InvalidReceiverHub` if the `ReceiverHub` is the zero address, and with `BridgeNotSet` if the chain
-ID has no messenger.
+`BridgeNotSet` if the chain ID has no messenger.
 
 | Argument      | Value                                                                |
 | ------------- | -------------------------------------------------------------------- |
@@ -87,8 +86,8 @@ The limit is the portal's, on the data of the deposit, which is the whole `relay
 | `crossDomainMessengerCall` selector, padded to a 32 byte word          |      `32` |
 | Offset and length of the `multichainMessage` argument                  |      `64` |
 | Left for the encoded `MultichainMessage`                               | `119_648` |
-| ABI encoding of a `MultichainMessage` of one call, before its calldata |     `256` |
-| Most calldata a single call can carry, padded to 32 byte words         | `119_392` |
+| ABI encoding of a `MultichainMessage` of one call, before its calldata |     `320` |
+| Most calldata a single call can carry, padded to 32 byte words         | `119_328` |
 | Total deposit data limit                                               | `120_000` |
 
 Everything after the first `228` bytes is padded to 32 byte words, so the last `28` bytes under the
@@ -198,7 +197,7 @@ are the data of the deposit, and no value.
 **Sending.** Each of these reverts the whole `sendMultichainActions` batch. The portal's errors
 arrive as the data of the `SenderHub`'s `CallFail`.
 
-- The `ReceiverHub` is the zero address (`InvalidReceiverHub`).
+- The chain has no `ReceiverHub` set on the `SenderHub` (`ReceiverHubNotSet`).
 - The chain ID has no messenger set (`BridgeNotSet`).
 - The deposit's data is over `120_000` bytes (`OptimismPortal_CalldataTooLarge` from the portal).
 - The portal has too little L2 gas left to sell in the L1 block (`OutOfGas` from the portal).

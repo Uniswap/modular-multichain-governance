@@ -51,16 +51,23 @@ contract SenderHub is Owned(msg.sender), ISenderHub {
             bytes32 messageHash;
             Call[] memory bridgeCalls;
             {
+                // Bind the message to the same Receiver Hub the encoder addresses the bridge to.
+                address receiverHub = receiverHubs[chainId];
+                require(receiverHub != address(0x00), ReceiverHubNotSet(chainId));
+
                 Call[] calldata calls = actions[i].calls;
                 uint256 value = 0; // avoid uninitialized-local lint warning
                 for (uint256 j; j < calls.length; j++) {
                     value += calls[j].value;
                 }
-                bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
+
+                bytes memory multichainMessage = abi.encode(
+                    MultichainMessage({chainId: chainId, receiverHub: receiverHub, calls: calls})
+                );
                 messageHash = keccak256(multichainMessage);
 
-                bridgeCalls = IEncoder(encoder)
-                    .encode(chainId, receiverHubs[chainId], value, multichainMessage);
+                bridgeCalls =
+                    IEncoder(encoder).encode(chainId, receiverHub, value, multichainMessage);
             }
 
             // The array may hold more than one bridge call if the encoder is a composite encoder.

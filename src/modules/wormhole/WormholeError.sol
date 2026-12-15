@@ -5,6 +5,5 @@ library WormholeError {
     error ParseVerifyVM(string wormholeReason);
     error NotFromEthereum();
     error Expired();
-    error NotToThisChain();
     error AlreadyConsumed();
 }

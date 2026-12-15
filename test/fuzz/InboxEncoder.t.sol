@@ -118,7 +118,9 @@ contract InboxEncoderFuzzTest is Test {
             calls[i] = Call({target: vm.addr(i + 1), value: callValue, data: abi.encode(i)});
         }
 
-        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({chainId: chainId, receiverHub: receiverHub, calls: calls})
+        );
 
         Call[] memory bridgeCalls =
             encoder.encode(chainId, receiverHub, l2CallValue, multichainMessage);
@@ -186,23 +188,6 @@ contract InboxEncoderFuzzTest is Test {
         );
     }
 
-    function testFuzzEncodeReceiverHubZero(uint256 chainId, uint256 callCount) public {
-        callCount = bound(callCount, 0, 8);
-
-        vm.prank(admin);
-        InboxEncoder encoder = new InboxEncoder(timelock);
-
-        Call[] memory calls = new Call[](callCount);
-        for (uint256 i; i < callCount; i++) {
-            calls[i] = Call({target: vm.addr(i + 1), value: i, data: abi.encode(i)});
-        }
-
-        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
-
-        vm.expectRevert(IEncoder.InvalidReceiverHub.selector);
-        encoder.encode(chainId, address(0x00), 0, multichainMessage);
-    }
-
     function testFuzzEncodeBridgeNotSet(address receiverHub, uint256 chainId, uint256 callCount)
         public
     {
@@ -218,7 +203,9 @@ contract InboxEncoderFuzzTest is Test {
             calls[i] = Call({target: vm.addr(i + 1), value: i, data: abi.encode(i)});
         }
 
-        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({chainId: chainId, receiverHub: receiverHub, calls: calls})
+        );
 
         assertEq(encoder.inboxes(chainId), address(0x00));
 

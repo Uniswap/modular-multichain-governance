@@ -1,9 +1,9 @@
 # Receiver Hub
 
 The `ReceiverHub` is the single entry point on each target chain. It takes whatever a bridge or
-relayer delivers, has a `Decoder` module turn it back into the `MultichainMessage` the
-`SenderHub` sent, and makes the message's calls as the owner of the Uniswap protocol on that chain. It knows nothing about any
-particular bridge. That knowledge is in the `Decoder` modules.
+relayer delivers, has a `Decoder` module turn it back into the `MultichainMessage` the `SenderHub`
+sent, and makes the message's calls as the owner of the Uniswap protocol on that chain. It knows
+nothing about any particular bridge. That knowledge is in the `Decoder` modules.
 
 ## Configuration
 
@@ -40,15 +40,23 @@ and open to any caller. For each message it:
    none.
 2. Calls `decoder.decode(msg.sender, msg.data)`, which checks the message and returns the
    encoded `MultichainMessage`, whose `calls` are a list of `Call`s (`target`, `value`, `data`).
-3. Makes each call in order with its value, and reverts with `CallFail(target, revertData)` if one
+3. Reverts with `NotToThisChain(chainId)` unless the message's `chainId` is `block.chainid`, then
+   with `NotToReceiverHub(receiverHub)` unless its `receiverHub` is this hub.
+4. Makes each call in order with its value, and reverts with `CallFail(target, revertData)` if one
    fails.
-4. Emits `MultichainMessageReceived(selector, messageHash, caller, decoder)` once, after the last
+5. Emits `MultichainMessageReceived(selector, messageHash, caller, decoder)` once, after the last
    call, where `messageHash` is `keccak256` of the encoded `MultichainMessage`.
 
 The hub dispatches on the selector and not on the caller, because some bridges let anyone relay a
-message. It checks nothing about the message itself. It hands the caller and the full calldata to
-the decoder, and the decoder decides what proves the message came from the `SenderHub`. See
+message. It hands the caller and the full calldata to the decoder, and the decoder decides what
+proves the message came from the `SenderHub`. See
 [Authentication](./bridge-details.md#authentication).
+
+The hub itself checks only where the message is going. The `SenderHub` binds each message to a
+chain and a `ReceiverHub`, and the hub reverts on a message bound to any other. This stops a
+Wormhole message, which anyone can relay to any chain, from running on the wrong chain. It also
+stops a message sent to a replaced hub from running on its replacement. The hub checks the chain
+first, since the same address on another chain can be a different contract.
 
 The hub makes the calls itself instead of leaving them to the decoder, so the caller every target
 sees is the `ReceiverHub`. That is the address that must hold the roles governance uses on the

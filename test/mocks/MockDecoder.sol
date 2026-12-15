@@ -7,6 +7,8 @@ import {MultichainMessage} from "src/types/MultichainMessage.sol";
 
 contract MockDecoder is IDecoder {
     bytes internal _returnMultichainMessage;
+    bytes internal _returnCalls;
+    bool internal _returnsCalls;
 
     bool public shouldRevert;
     bytes public revertData;
@@ -16,16 +18,21 @@ contract MockDecoder is IDecoder {
     bytes public lastData;
 
     constructor() {
-        _returnMultichainMessage = abi.encode(MultichainMessage({calls: new Call[](0)}));
+        _returnCalls = abi.encode(new Call[](0));
+        _returnsCalls = true;
     }
 
+    /// @notice Returns `multichainMessage` unchanged from every later `decode`.
     function setReturnMultichainMessage(bytes memory multichainMessage) external {
         _returnMultichainMessage = multichainMessage;
+        _returnsCalls = false;
     }
 
-    /// @notice Returns a `MultichainMessage` carrying `calls` from every later `decode`.
+    /// @notice Returns a `MultichainMessage` carrying `calls` from every later `decode`, bound to
+    ///         this chain and to the caller of `decode`.
     function setReturnCalls(Call[] memory calls) external {
-        _returnMultichainMessage = abi.encode(MultichainMessage({calls: calls}));
+        _returnCalls = abi.encode(calls);
+        _returnsCalls = true;
     }
 
     function setRevert(bool revert_, bytes memory data) external {
@@ -46,6 +53,14 @@ contract MockDecoder is IDecoder {
         lastCaller = caller;
         lastData = data;
 
-        return _returnMultichainMessage;
+        if (!_returnsCalls) return _returnMultichainMessage;
+
+        return abi.encode(
+            MultichainMessage({
+                chainId: block.chainid,
+                receiverHub: msg.sender,
+                calls: abi.decode(_returnCalls, (Call[]))
+            })
+        );
     }
 }

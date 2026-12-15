@@ -43,7 +43,14 @@ contract ReceiverHub is Owned(msg.sender), IReceiverHub {
         require(address(decoder) != address(0x00), NoDecoderForSelector(msg.sig));
 
         bytes memory multichainMessage = IDecoder(decoder).decode(msg.sender, msg.data);
-        Call[] memory calls = abi.decode(multichainMessage, (MultichainMessage)).calls;
+        MultichainMessage memory decoded = abi.decode(multichainMessage, (MultichainMessage));
+
+        // Revert on a message bound to another chain or Receiver Hub, so that relaying one here
+        // leaves no receipt.
+        require(decoded.chainId == block.chainid, NotToThisChain(decoded.chainId));
+        require(decoded.receiverHub == address(this), NotToReceiverHub(decoded.receiverHub));
+
+        Call[] memory calls = decoded.calls;
 
         for (uint256 i; i < calls.length; i++) {
             address target = calls[i].target;

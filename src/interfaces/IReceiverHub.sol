@@ -11,6 +11,14 @@ interface IReceiverHub {
     /// @param revertData Data reverted.
     error CallFail(address target, bytes revertData);
 
+    /// @notice Thrown when a message targets another chain.
+    /// @param chainId Chain Id the message targets.
+    error NotToThisChain(uint256 chainId);
+
+    /// @notice Thrown when a message targets another Receiver Hub.
+    /// @param receiverHub Receiver Hub the message targets.
+    error NotToReceiverHub(address receiverHub);
+
     /// @notice Logged when a decoder is set.
     /// @dev When `decoder` is the zero address, the selector becomes un-set.
     /// @param selector Four byte selector used to dispatch the decoder.

@@ -71,7 +71,7 @@ contract InboxEncoder is Owned(msg.sender), IEncoder {
     /// @dev The value is the sum of all call values and the gas parameters.
     /// @dev The data is the message behind an `arbitrumCall` function selector.
     /// @param chainId Arbitrum Orbit chain the message targets.
-    /// @param receiverHub Receiver Hub on the remote chain. MUST be set on SenderHub.
+    /// @param receiverHub Receiver Hub on the remote chain.
     /// @param value Sum of the values of the calls in the message.
     /// @param multichainMessage Encoded `MultichainMessage` to send to the Arbitrum Orbit chain.
     /// @return Bridge call(s) for SenderHub to make.
@@ -81,8 +81,6 @@ contract InboxEncoder is Owned(msg.sender), IEncoder {
         uint256 value,
         bytes calldata multichainMessage
     ) public view returns (Call[] memory) {
-        require(receiverHub != address(0x00), InvalidReceiverHub());
-
         address inbox = inboxes[chainId];
 
         require(inbox != address(0x00), BridgeNotSet());

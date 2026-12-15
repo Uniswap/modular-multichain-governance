@@ -32,12 +32,12 @@ contract FxEncoderTest is Test {
     // Byte length of the state sync for one call without data, and the longest data that keeps
     // the state sync for one call within the maximum. State sync lengths are multiples of a word,
     // the longest that fits is 29,984 bytes.
-    uint256 internal constant EMPTY_CALL_STATE_SYNC_SIZE = 384;
-    uint256 internal constant MAX_CALL_DATA_LENGTH = 29_600;
+    uint256 internal constant EMPTY_CALL_STATE_SYNC_SIZE = 448;
+    uint256 internal constant MAX_CALL_DATA_LENGTH = 29_536;
 
-    // Calls without data, each 160 bytes of a state sync that is 224 bytes without calls, that
+    // Calls without data, each 160 bytes of a state sync that is 288 bytes without calls, that
     // fill the largest state sync that fits.
-    uint256 internal constant MAX_EMPTY_CALLS = 186;
+    uint256 internal constant MAX_EMPTY_CALLS = 185;
 
     // Longest message, in bytes, whose padded state sync fits: 29,984 bytes less the 128 bytes the
     // FxRoot adds.
@@ -67,7 +67,9 @@ contract FxEncoderTest is Test {
     function testEncode() public view {
         Call[] memory calls = new Call[](1);
         calls[0] = Call({target: callTargetA, value: 0, data: CALL_DATA});
-        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({chainId: CHAIN_ID, receiverHub: receiverHub, calls: calls})
+        );
 
         Call[] memory bridgeCalls = encoder.encode(CHAIN_ID, receiverHub, 0, multichainMessage);
 
@@ -91,18 +93,12 @@ contract FxEncoderTest is Test {
         );
     }
 
-    function testEncodeReceiverHubZero() public {
-        Call[] memory calls = new Call[](0);
-        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
-
-        vm.expectRevert(IEncoder.InvalidReceiverHub.selector);
-        encoder.encode(CHAIN_ID, address(0x00), 0, multichainMessage);
-    }
-
     function testEncodeInvalidCallValue() public {
         Call[] memory calls = new Call[](1);
         calls[0] = Call({target: callTargetA, value: 1, data: CALL_DATA});
-        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({chainId: CHAIN_ID, receiverHub: receiverHub, calls: calls})
+        );
 
         vm.expectRevert(IEncoder.InvalidCallValue.selector);
         encoder.encode(CHAIN_ID, receiverHub, 1, multichainMessage);
@@ -110,7 +106,9 @@ contract FxEncoderTest is Test {
 
     function testEncodeEmptyCalls() public view {
         Call[] memory calls = new Call[](0);
-        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({chainId: CHAIN_ID, receiverHub: receiverHub, calls: calls})
+        );
 
         Call[] memory bridgeCalls = encoder.encode(CHAIN_ID, receiverHub, 0, multichainMessage);
 
@@ -123,21 +121,14 @@ contract FxEncoderTest is Test {
         );
     }
 
-    function testEncodeCheckOrder() public {
-        Call[] memory calls = new Call[](1);
-        calls[0] = Call({target: callTargetA, value: CALL_VALUE, data: CALL_DATA});
-        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
-
-        vm.expectRevert(IEncoder.InvalidReceiverHub.selector);
-        encoder.encode(CHAIN_ID, address(0x00), CALL_VALUE, multichainMessage);
-    }
-
     function testEncodeMultipleCalls() public view {
         Call[] memory calls = new Call[](3);
         calls[0] = Call({target: callTargetA, value: 0, data: FIRST_DATA});
         calls[1] = Call({target: callTargetB, value: 0, data: SECOND_DATA});
         calls[2] = Call({target: callTargetC, value: 0, data: ""});
-        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({chainId: CHAIN_ID, receiverHub: receiverHub, calls: calls})
+        );
 
         Call[] memory bridgeCalls = encoder.encode(CHAIN_ID, receiverHub, 0, multichainMessage);
 
@@ -150,7 +141,9 @@ contract FxEncoderTest is Test {
     function testEncodeDataAtMaximum() public view {
         Call[] memory calls = new Call[](1);
         calls[0] = Call({target: callTargetA, value: 0, data: new bytes(MAX_CALL_DATA_LENGTH)});
-        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({chainId: CHAIN_ID, receiverHub: receiverHub, calls: calls})
+        );
 
         bytes memory stateSync = abi.encode(address(this), receiverHub, multichainMessage);
 
@@ -169,7 +162,9 @@ contract FxEncoderTest is Test {
     function testEncodeDataTooLarge() public {
         Call[] memory calls = new Call[](1);
         calls[0] = Call({target: callTargetA, value: 0, data: new bytes(MAX_CALL_DATA_LENGTH + 1)});
-        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({chainId: CHAIN_ID, receiverHub: receiverHub, calls: calls})
+        );
 
         bytes memory stateSync = abi.encode(address(this), receiverHub, multichainMessage);
 
@@ -227,7 +222,9 @@ contract FxEncoderTest is Test {
         for (uint256 i; i < MAX_EMPTY_CALLS; i++) {
             calls[i] = Call({target: callTargetA, value: 0, data: ""});
         }
-        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({chainId: CHAIN_ID, receiverHub: receiverHub, calls: calls})
+        );
 
         bytes memory stateSync = abi.encode(address(this), receiverHub, multichainMessage);
 
@@ -246,7 +243,9 @@ contract FxEncoderTest is Test {
         for (uint256 i; i < MAX_EMPTY_CALLS + 1; i++) {
             calls[i] = Call({target: callTargetA, value: 0, data: ""});
         }
-        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({chainId: CHAIN_ID, receiverHub: receiverHub, calls: calls})
+        );
 
         bytes memory stateSync = abi.encode(address(this), receiverHub, multichainMessage);
 
@@ -261,7 +260,9 @@ contract FxEncoderTest is Test {
         calls[0] = Call({
             target: callTargetA, value: CALL_VALUE, data: new bytes(MAX_CALL_DATA_LENGTH + 1)
         });
-        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({chainId: CHAIN_ID, receiverHub: receiverHub, calls: calls})
+        );
 
         vm.expectRevert(IEncoder.InvalidCallValue.selector);
         encoder.encode(CHAIN_ID, receiverHub, CALL_VALUE, multichainMessage);
@@ -270,7 +271,9 @@ contract FxEncoderTest is Test {
     function testEncodeChainIdIgnored() public view {
         Call[] memory calls = new Call[](1);
         calls[0] = Call({target: callTargetA, value: 0, data: CALL_DATA});
-        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({chainId: CHAIN_ID, receiverHub: receiverHub, calls: calls})
+        );
 
         Call[] memory bridgeCallsA = encoder.encode(CHAIN_ID, receiverHub, 0, multichainMessage);
         Call[] memory bridgeCallsB =
@@ -284,7 +287,9 @@ contract FxEncoderTest is Test {
 
     function testEncodeAnyCaller() public {
         Call[] memory calls = new Call[](0);
-        bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({chainId: CHAIN_ID, receiverHub: receiverHub, calls: calls})
+        );
 
         vm.prank(bob);
         Call[] memory bridgeCalls = encoder.encode(CHAIN_ID, receiverHub, 0, multichainMessage);
