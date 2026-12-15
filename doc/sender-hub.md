@@ -38,6 +38,10 @@ would expire every message not relayed in the block that sent it.
 The hub makes the bridge calls itself instead of leaving them to the encoder, so the sender every
 bridge records is the `SenderHub`. That is the address the decoders on the remote chains check.
 
+The `deadline` also serves as a nonce. Two actions with the same chain ID and calls get different
+deadlines, and so different message hashes, unless they are sent in the same block, such as in one
+`sendMultichainActions` call. Identical actions sent in the same block share a message hash.
+
 ## Withdrawing
 
 Bridge fees and call values are paid from the Ether sent with `sendMultichainActions`. The hub does

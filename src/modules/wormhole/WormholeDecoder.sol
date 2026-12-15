@@ -34,7 +34,7 @@ contract WormholeDecoder is IDecoder {
         WORMHOLE = wormhole;
     }
 
-    /// @notice Decodes a custom-encoded message containing the encoded Wormhole Verifiable Mesasge.
+    /// @notice Decodes a custom-encoded message containing the encoded Wormhole Verifiable Message.
     /// @dev Anyone can relay a message.
     /// @dev Verification and message format is checked by Wormhole core.
     /// @dev `vm.emitterChainId` refers to the Wormhole-defined "chainId" system, which is separate

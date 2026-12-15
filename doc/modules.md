@@ -29,9 +29,12 @@ struct MultichainMessage {
 }
 
 interface IEncoder {
-    function encode(uint256 chainId, address receiverHub, uint256 value, bytes calldata multichainMessage)
-        external
-        returns (Call[] memory);
+    function encode(
+        uint256 chainId,
+        address receiverHub,
+        uint256 value,
+        bytes calldata multichainMessage
+    ) external returns (Call[] memory);
 }
 
 interface IDecoder {

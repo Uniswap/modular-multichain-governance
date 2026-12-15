@@ -446,10 +446,15 @@ contract SenderHubTest is Test {
         vm.prank(admin);
         senderHub.setReceiverHub(CHAIN_ID, receiverHub);
 
+        MockTarget secondBridge = new MockTarget();
+        MockTarget thirdBridge = new MockTarget();
+
         Call[] memory bridgeCalls = new Call[](3);
         bridgeCalls[0] = Call({target: address(bridge), value: 0, data: FIRST_DATA});
-        bridgeCalls[1] = Call({target: address(bridge), value: BRIDGE_VALUE, data: SECOND_DATA});
-        bridgeCalls[2] = Call({target: address(bridge), value: 2 * BRIDGE_VALUE, data: THIRD_DATA});
+        bridgeCalls[1] =
+            Call({target: address(secondBridge), value: BRIDGE_VALUE, data: SECOND_DATA});
+        bridgeCalls[2] =
+            Call({target: address(thirdBridge), value: 2 * BRIDGE_VALUE, data: THIRD_DATA});
         encoder.setReturnCalls(bridgeCalls);
 
         MultichainAction[] memory actions = new MultichainAction[](1);
@@ -467,29 +472,33 @@ contract SenderHubTest is Test {
             )
         );
 
-        vm.expectEmit(address(senderHub));
-        emit ISenderHub.MultichainMessageSent(
-            CHAIN_ID, address(bridge), messageHash, address(encoder)
-        );
-        vm.expectEmit(address(senderHub));
-        emit ISenderHub.MultichainMessageSent(
-            CHAIN_ID, address(bridge), messageHash, address(encoder)
-        );
-        vm.expectEmit(address(senderHub));
-        emit ISenderHub.MultichainMessageSent(
-            CHAIN_ID, address(bridge), messageHash, address(encoder)
-        );
+        vm.recordLogs();
 
         vm.prank(admin);
         senderHub.sendMultichainActions{value: 3 * BRIDGE_VALUE}(actions);
 
-        assertEq(bridge.callCount(), 3);
-        assertEq(bridge.dataAt(0), FIRST_DATA);
-        assertEq(bridge.dataAt(1), SECOND_DATA);
-        assertEq(bridge.dataAt(2), THIRD_DATA);
-        assertEq(bridge.valueAt(0), 0);
-        assertEq(bridge.valueAt(1), BRIDGE_VALUE);
-        assertEq(bridge.valueAt(2), 2 * BRIDGE_VALUE);
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+
+        assertEq(logs.length, 3);
+        for (uint256 i; i < logs.length; i++) {
+            assertEq(logs[i].emitter, address(senderHub));
+            assertEq(logs[i].topics[0], ISenderHub.MultichainMessageSent.selector);
+            assertEq(logs[i].topics[1], bytes32(CHAIN_ID));
+            assertEq(logs[i].topics[3], messageHash);
+            assertEq(logs[i].data, abi.encode(address(encoder)));
+        }
+        assertEq(logs[0].topics[2], bytes32(uint256(uint160(address(bridge)))));
+        assertEq(logs[1].topics[2], bytes32(uint256(uint160(address(secondBridge)))));
+        assertEq(logs[2].topics[2], bytes32(uint256(uint160(address(thirdBridge)))));
+        assertEq(bridge.callCount(), 1);
+        assertEq(bridge.lastData(), FIRST_DATA);
+        assertEq(bridge.lastValue(), 0);
+        assertEq(secondBridge.callCount(), 1);
+        assertEq(secondBridge.lastData(), SECOND_DATA);
+        assertEq(secondBridge.lastValue(), BRIDGE_VALUE);
+        assertEq(thirdBridge.callCount(), 1);
+        assertEq(thirdBridge.lastData(), THIRD_DATA);
+        assertEq(thirdBridge.lastValue(), 2 * BRIDGE_VALUE);
     }
 
     function testSendMultichainActionsMultipleActions() public {

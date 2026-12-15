@@ -164,8 +164,8 @@ also vary.
 
 ### Value
 
-Some bridges carry value, in Ether, with the message. For those that do allow it, the holding place
-for 
+Some bridges carry value, in Ether, with the message. For those that do, the table shows where the
+value is held while the message is failed, and who receives it if the bridge expires the message.
 
 The `Encoder` disallows non-zero value on bridges that do not allow it.
 

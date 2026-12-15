@@ -188,8 +188,8 @@ records the failure, and anyone can retry by calling `wormholeCall` again.
 - A call carries value (`InvalidCallValue`).
 - The `SenderHub` has too little Ether for the `messageFee` (`CallFail`).
 
-**Receiving.** Each of these reverts the relay and leaves the message unconsumed, open to
-[retry](#retries) until it expires, unless it says otherwise.
+**Receiving.** Each of these reverts the relay. A message whose hash is not yet consumed stays open
+to [retry](#retries), unless the item says otherwise.
 
 - The `ReceiverHub` has no decoder for `wormholeCall` (`NoDecoderForSelector`).
 - A call in the action reverts (`CallFail`).
@@ -201,5 +201,6 @@ records the failure, and anyone can retry by calling `wormholeCall` again.
 - The message is for another chain (`NotToThisChain`) or another `ReceiverHub`
   (`NotToReceiverHub`). It can only be executed by the `ReceiverHub` it is bound to, on the chain
   it is bound to.
-- The message was already executed (`AlreadyConsumed`).
+- The message was already relayed (`AlreadyConsumed`). Its hash stays consumed, so no retry can
+  succeed.
 - No one relays the message. Nothing is executed, and after its `deadline` nothing can be.
