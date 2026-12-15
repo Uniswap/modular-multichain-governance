@@ -55,30 +55,33 @@ contract InboxDecoderTest is Test {
         );
 
         vm.prank(receiverHub);
-        bytes memory decoded = decoder.decode(
+        (bytes memory decoded, bool ready) = decoder.decode(
             aliasedSenderHub, abi.encodeCall(IArbitrumCalls.arbitrumCall, (multichainMessage))
         );
 
         assertEq(decoded, multichainMessage);
+        assertTrue(ready);
     }
 
     function testDecodeEmptyMessage() public {
         vm.prank(receiverHub);
-        bytes memory decoded =
+        (bytes memory decoded, bool ready) =
             decoder.decode(aliasedSenderHub, abi.encodeCall(IArbitrumCalls.arbitrumCall, ("")));
 
         assertEq(decoded.length, 0);
+        assertTrue(ready);
     }
 
     function testDecodeCarriesMessageVerbatim() public {
         bytes memory multichainMessage = hex"deadbeefcafebabe0123456789";
 
         vm.prank(receiverHub);
-        bytes memory decoded = decoder.decode(
+        (bytes memory decoded, bool ready) = decoder.decode(
             aliasedSenderHub, abi.encodeCall(IArbitrumCalls.arbitrumCall, (multichainMessage))
         );
 
         assertEq(decoded, multichainMessage);
+        assertTrue(ready);
     }
 
     function testDecodeCallerNotReceiverHub() public {
@@ -205,11 +208,12 @@ contract InboxDecoderTest is Test {
         );
 
         vm.prank(receiverHub);
-        bytes memory decoded = wrapping.decode(
+        (bytes memory decoded, bool ready) = wrapping.decode(
             wrappedCaller, abi.encodeCall(IArbitrumCalls.arbitrumCall, (multichainMessage))
         );
 
         assertEq(decoded, multichainMessage);
+        assertTrue(ready);
     }
 
     function testDecodeCheckOrder() public {

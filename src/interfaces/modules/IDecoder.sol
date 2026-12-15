@@ -17,13 +17,20 @@ interface IDecoder {
     /// @notice Thrown when the payload's selector does not match the module's.
     error InvalidSelector();
 
-    /// @notice Decodes a bridge call into the message SenderHub sent.
+    /// @notice Decodes a bridge call into the message SenderHub sent, and says whether the
+    ///         Receiver Hub makes its calls now.
     /// @dev We provide the ReceiverHub's calldata as an argument to this function rather than
-    ///      forward the calldata directly to ensure decoders all have the same interface.
+    ///      forward the calldata directly to ensure decoders all have the same interface. A decoder
+    ///      MUST revert on a message it does not accept, and MUST return the whole message whether
+    ///      `ready` is true or false.
     /// @param caller The address that called the ReceiverHub.
     /// @param data The full calldata received by the ReceiverHub.
     /// @return multichainMessage Encoded `MultichainMessage`, as SenderHub sent it.
+    /// @return ready True if the decoder lets the Receiver Hub make the calls now, which it does
+    ///         unless the message is past its deadline. False if the decoder accepts the message
+    ///         but its calls wait for a later call to the Receiver Hub. The Receiver Hub then logs
+    ///         the delivery as `Pending`, or as `Expired` if the message is past its deadline.
     function decode(address caller, bytes calldata data)
         external
-        returns (bytes memory multichainMessage);
+        returns (bytes memory multichainMessage, bool ready);
 }

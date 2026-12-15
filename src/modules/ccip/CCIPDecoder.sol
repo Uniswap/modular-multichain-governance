@@ -35,7 +35,9 @@ contract CCIPDecoder is IDecoder {
     /// @param caller Account that called the Receiver Hub. MUST be the Router.
     /// @param data Data encoded in `ccipReceive` from Router.
     /// @return Encoded `MultichainMessage`, as SenderHub sent it.
-    function decode(address caller, bytes calldata data) public view returns (bytes memory) {
+    /// @return Always true, so the Receiver Hub never logs a message from this decoder as
+    ///         `Pending`.
+    function decode(address caller, bytes calldata data) public view returns (bytes memory, bool) {
         require(msg.sender == RECEIVER_HUB, CallerNotReceiverHub());
         require(caller == ROUTER, CCIPError.ReceiverHubCallerNotRouter());
         require(data.length >= 4, CalldataTooShort());
@@ -49,6 +51,6 @@ contract CCIPDecoder is IDecoder {
         require(message.sourceChainSelector == L1_CHAIN_SELECTOR, CCIPError.InvalidSourceChain());
         require(abi.decode(message.sender, (address)) == SENDER_HUB, NotFromSenderHub());
 
-        return message.data;
+        return (message.data, true);
     }
 }

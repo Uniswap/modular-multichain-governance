@@ -49,7 +49,8 @@ contract ReceiverHub is Owned(msg.sender), IReceiverHub {
         address decoder = decoders[msg.sig];
         require(address(decoder) != address(0x00), NoDecoderForSelector(msg.sig));
 
-        bytes memory multichainMessage = IDecoder(decoder).decode(msg.sender, msg.data);
+        (bytes memory multichainMessage, bool ready) =
+            IDecoder(decoder).decode(msg.sender, msg.data);
         MultichainMessage memory decoded = abi.decode(multichainMessage, (MultichainMessage));
 
         // Revert on a message bound to another chain or Receiver Hub, so that relaying one here
@@ -57,11 +58,19 @@ contract ReceiverHub is Owned(msg.sender), IReceiverHub {
         require(decoded.chainId == block.chainid, NotToThisChain(decoded.chainId));
         require(decoded.receiverHub == address(this), NotToReceiverHub(decoded.receiverHub));
 
-        // Succeed without making the calls once the message is past its deadline, so any Ether it
-        // carries reaches this hub instead of staying in the bridge.
-        bool expired = block.timestamp > decoded.deadline;
+        bytes32 disposition = CallsMade.selector;
 
-        if (!expired) {
+        if (block.timestamp > decoded.deadline) {
+            // Succeed without making the calls once the message is past its deadline, so any call
+            // value reaches this hub instead of staying in the bridge.
+            disposition = Expired.selector;
+        } else if (!ready) {
+            // Succeed without making the calls while the decoder says they must wait, so a later
+            // call to this hub can make them.
+            disposition = Pending.selector;
+        }
+
+        if (disposition == CallsMade.selector) {
             Call[] memory calls = decoded.calls;
 
             for (uint256 i; i < calls.length; i++) {
@@ -76,11 +85,7 @@ contract ReceiverHub is Owned(msg.sender), IReceiverHub {
         }
 
         emit MultichainMessageReceived(
-            msg.sig,
-            keccak256(multichainMessage),
-            expired ? bytes32(Expired.selector) : CallsMade.selector,
-            msg.sender,
-            decoder
+            msg.sig, keccak256(multichainMessage), disposition, msg.sender, decoder
         );
     }
 

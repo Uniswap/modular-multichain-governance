@@ -23,9 +23,14 @@ interface IReceiverHub {
     error WithdrawFail();
 
     /// @notice Its selector is emitted as the `MultichainMessageReceived.disposition` topic when
-    ///         the hub received the message after its deadline and made no calls.
+    ///         the hub receives the message after its deadline and makes no calls.
     /// @dev Not thrown.
     error Expired();
+
+    /// @notice Its selector is emitted as the `MultichainMessageReceived.disposition` topic when
+    ///         the hub doesn't make the calls because the decoder returned false for `ready`.
+    /// @dev Not thrown.
+    error Pending();
 
     /// @notice Logged when a decoder is set.
     /// @dev When `decoder` is the zero address, the selector becomes un-set.
@@ -45,7 +50,8 @@ interface IReceiverHub {
     /// @param messageHash Hash of the encoded `MultichainMessage`, which the `SenderHub` logged
     ///        when it sent the message.
     /// @param disposition Result of the message. `CallsMade.selector` if the hub made the calls,
-    ///        `Expired.selector` if the message was past its deadline.
+    ///        `Expired.selector` if the message was past its deadline, `Pending.selector` if the
+    ///        message was not past its deadline but the decoder returned `ready` false.
     /// @param caller Caller, which may be a bridge contract or a relayer account.
     /// @param decoder Decoder module used to decode the message.
     event MultichainMessageReceived(

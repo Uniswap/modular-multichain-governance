@@ -73,12 +73,14 @@ contract CCIPDecoderFuzzTest is Test {
                 }))
         );
 
-        address notReceiverHub = address(uint160(receiverHub) ^ 1);
-        vm.assume(notReceiverHub != VM_ADDRESS);
+        {
+            address notReceiverHub = address(uint160(receiverHub) ^ 1);
+            vm.assume(notReceiverHub != VM_ADDRESS);
 
-        vm.prank(notReceiverHub);
-        vm.expectRevert(IDecoder.CallerNotReceiverHub.selector);
-        decoder.decode(caller, payload);
+            vm.prank(notReceiverHub);
+            vm.expectRevert(IDecoder.CallerNotReceiverHub.selector);
+            decoder.decode(caller, payload);
+        }
 
         if (caller != router) {
             vm.prank(receiverHub);
@@ -94,9 +96,10 @@ contract CCIPDecoderFuzzTest is Test {
             decoder.decode(caller, payload);
         } else {
             vm.prank(receiverHub);
-            bytes memory decoded = decoder.decode(caller, payload);
+            (bytes memory decoded, bool ready) = decoder.decode(caller, payload);
 
             assertEq(decoded, multichainMessage);
+            assertTrue(ready);
         }
     }
 
@@ -117,9 +120,10 @@ contract CCIPDecoderFuzzTest is Test {
         );
 
         vm.prank(fixedReceiverHub);
-        bytes memory decoded = decoder.decode(router, payload);
+        (bytes memory decoded, bool ready) = decoder.decode(router, payload);
 
         assertEq(decoded, multichainMessage);
+        assertTrue(ready);
     }
 
     function testFuzzDecodeShortCalldata(bytes calldata data) public {

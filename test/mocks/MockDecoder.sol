@@ -9,6 +9,7 @@ contract MockDecoder is IDecoder {
     bytes internal _returnMultichainMessage;
     bytes internal _returnCalls;
     bool internal _returnsCalls;
+    bool internal _ready;
 
     bool public shouldRevert;
     bytes public revertData;
@@ -20,6 +21,12 @@ contract MockDecoder is IDecoder {
     constructor() {
         _returnCalls = abi.encode(new Call[](0));
         _returnsCalls = true;
+        _ready = true;
+    }
+
+    /// @notice Returns `ready` from every later `decode`.
+    function setReady(bool ready) external {
+        _ready = ready;
     }
 
     /// @notice Returns `multichainMessage` unchanged from every later `decode`.
@@ -40,7 +47,7 @@ contract MockDecoder is IDecoder {
         revertData = data;
     }
 
-    function decode(address caller, bytes calldata data) external returns (bytes memory) {
+    function decode(address caller, bytes calldata data) external returns (bytes memory, bool) {
         if (shouldRevert) {
             bytes memory rd = revertData;
             if (rd.length == 0) revert();
@@ -53,9 +60,9 @@ contract MockDecoder is IDecoder {
         lastCaller = caller;
         lastData = data;
 
-        if (!_returnsCalls) return _returnMultichainMessage;
+        if (!_returnsCalls) return (_returnMultichainMessage, _ready);
 
-        return abi.encode(
+        bytes memory multichainMessage = abi.encode(
             MultichainMessage({
                 chainId: block.chainid,
                 receiverHub: msg.sender,
@@ -63,5 +70,7 @@ contract MockDecoder is IDecoder {
                 calls: abi.decode(_returnCalls, (Call[]))
             })
         );
+
+        return (multichainMessage, _ready);
     }
 }

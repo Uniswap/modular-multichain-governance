@@ -37,15 +37,15 @@ interface IEncoder {
 interface IDecoder {
     function decode(address caller, bytes calldata data)
         external
-        returns (bytes memory multichainMessage);
+        returns (bytes memory multichainMessage, bool ready);
 }
 ```
 
 |           | `encode`                                           | `decode`                                         |
 | --------- | -------------------------------------------------- | ------------------------------------------------ |
-| Called by | `SenderHub`, once per action                       | `ReceiverHub`, once per message                  |
+| Called by | `SenderHub`, once per action                       | `ReceiverHub`, once per delivery                 |
 | Takes     | The chain ID, its `ReceiverHub`, the calls' total value and the encoded message | The `ReceiverHub`'s caller and its full calldata |
-| Returns   | Calls to the bridge, with the Ether each one needs                              | The encoded message the `SenderHub` sent         |
+| Returns   | Calls to the bridge, with the Ether each one needs                              | The encoded message the `SenderHub` sent, and whether the hub should make the calls now |
 | Reverts   | When the bridge cannot carry the message                                        | When the message is not from the `SenderHub`     |
 
 Both interfaces also declare the errors every module shares. Errors only one bridge needs are in

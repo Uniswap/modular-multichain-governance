@@ -65,36 +65,39 @@ contract L1CrossDomainMessengerDecoderTest is Test {
         );
 
         vm.prank(receiverHub);
-        bytes memory decoded = decoder.decode(
+        (bytes memory decoded, bool ready) = decoder.decode(
             address(messenger),
             abi.encodeCall(ICrossDomainMessengerCalls.crossDomainMessengerCall, (multichainMessage))
         );
 
         assertEq(decoded, multichainMessage);
+        assertTrue(ready);
     }
 
     function testDecodeEmptyMessage() public {
         bytes memory multichainMessage = "";
 
         vm.prank(receiverHub);
-        bytes memory decoded = decoder.decode(
+        (bytes memory decoded, bool ready) = decoder.decode(
             address(messenger),
             abi.encodeCall(ICrossDomainMessengerCalls.crossDomainMessengerCall, (multichainMessage))
         );
 
         assertEq(decoded, multichainMessage);
+        assertTrue(ready);
     }
 
     function testDecodeCarriesMessageVerbatim() public {
         bytes memory multichainMessage = hex"deadbeefdeadbeefdeadbeefdeadbeefdeadbeef01";
 
         vm.prank(receiverHub);
-        bytes memory decoded = decoder.decode(
+        (bytes memory decoded, bool ready) = decoder.decode(
             address(messenger),
             abi.encodeCall(ICrossDomainMessengerCalls.crossDomainMessengerCall, (multichainMessage))
         );
 
         assertEq(decoded, multichainMessage);
+        assertTrue(ready);
     }
 
     function testDecodeCallerNotReceiverHub() public {

@@ -86,9 +86,10 @@ contract L1CrossDomainMessengerDecoderFuzzTest is Test {
             decoder.decode(caller, payload);
         } else {
             vm.prank(receiverHub);
-            bytes memory decoded = decoder.decode(caller, payload);
+            (bytes memory decoded, bool ready) = decoder.decode(caller, payload);
 
             assertEq(decoded, multichainMessage);
+            assertTrue(ready);
         }
     }
 
@@ -103,9 +104,10 @@ contract L1CrossDomainMessengerDecoderFuzzTest is Test {
         );
 
         vm.prank(fixedReceiverHub);
-        bytes memory decoded = decoder.decode(address(messenger), payload);
+        (bytes memory decoded, bool ready) = decoder.decode(address(messenger), payload);
 
         assertEq(decoded, multichainMessage);
+        assertTrue(ready);
     }
 
     function testFuzzDecodeShortCalldata(bytes calldata data) public {

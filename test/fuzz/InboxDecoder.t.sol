@@ -56,9 +56,10 @@ contract InboxDecoderFuzzTest is Test {
 
         if (caller == aliasedSenderHub) {
             vm.prank(receiverHub);
-            bytes memory decoded = decoder.decode(caller, payload);
+            (bytes memory decoded, bool ready) = decoder.decode(caller, payload);
 
             assertEq(decoded, multichainMessage);
+            assertTrue(ready);
         } else {
             vm.prank(receiverHub);
             vm.expectRevert(IDecoder.NotFromSenderHub.selector);
@@ -72,9 +73,11 @@ contract InboxDecoderFuzzTest is Test {
         bytes memory payload = abi.encodeCall(IArbitrumCalls.arbitrumCall, (multichainMessage));
 
         vm.prank(fixedReceiverHub);
-        bytes memory decoded = decoder.decode(address(uint160(senderHub) + ARBITRUM_ALIAS), payload);
+        (bytes memory decoded, bool ready) =
+            decoder.decode(address(uint160(senderHub) + ARBITRUM_ALIAS), payload);
 
         assertEq(decoded, multichainMessage);
+        assertTrue(ready);
     }
 
     function testFuzzDecodeInvalidSelector(bytes4 selector) public {

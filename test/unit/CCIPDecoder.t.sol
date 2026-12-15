@@ -74,10 +74,11 @@ contract CCIPDecoderTest is Test {
         });
 
         vm.prank(receiverHub);
-        bytes memory decoded =
+        (bytes memory decoded, bool ready) =
             decoder.decode(router, abi.encodeCall(IAny2EVMMessageReceiver.ccipReceive, (message)));
 
         assertEq(decoded, multichainMessage);
+        assertTrue(ready);
     }
 
     function testDecodeEmptyMessageData() public {
@@ -90,10 +91,11 @@ contract CCIPDecoderTest is Test {
         });
 
         vm.prank(receiverHub);
-        bytes memory decoded =
+        (bytes memory decoded, bool ready) =
             decoder.decode(router, abi.encodeCall(IAny2EVMMessageReceiver.ccipReceive, (message)));
 
         assertEq(decoded.length, 0);
+        assertTrue(ready);
     }
 
     function testDecodeCallerNotReceiverHub() public {
@@ -329,10 +331,11 @@ contract CCIPDecoderTest is Test {
         });
 
         vm.prank(receiverHub);
-        bytes memory decoded =
+        (bytes memory decoded, bool ready) =
             decoder.decode(router, abi.encodeCall(IAny2EVMMessageReceiver.ccipReceive, (message)));
 
         assertEq(decoded, GARBAGE_TAIL);
+        assertTrue(ready);
     }
 
     function testDecodeCheckOrder() public {
@@ -385,15 +388,17 @@ contract CCIPDecoderTest is Test {
         });
 
         vm.prank(receiverHub);
-        bytes memory decodedZero =
+        (bytes memory decodedZero, bool decodedZeroReady) =
             decoder.decode(router, abi.encodeCall(IAny2EVMMessageReceiver.ccipReceive, (zeroId)));
 
         vm.prank(receiverHub);
-        bytes memory decodedMax =
+        (bytes memory decodedMax, bool decodedMaxReady) =
             decoder.decode(router, abi.encodeCall(IAny2EVMMessageReceiver.ccipReceive, (maxId)));
 
         assertEq(decodedZero, multichainMessage);
+        assertTrue(decodedZeroReady);
         assertEq(decodedMax, multichainMessage);
+        assertTrue(decodedMaxReady);
     }
 
     function testDecodeDestTokenAmountsIgnored() public {
@@ -421,9 +426,10 @@ contract CCIPDecoderTest is Test {
         });
 
         vm.prank(receiverHub);
-        bytes memory decoded =
+        (bytes memory decoded, bool ready) =
             decoder.decode(router, abi.encodeCall(IAny2EVMMessageReceiver.ccipReceive, (message)));
 
         assertEq(decoded, multichainMessage);
+        assertTrue(ready);
     }
 }

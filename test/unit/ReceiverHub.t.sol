@@ -785,6 +785,194 @@ contract ReceiverHubTest is Test {
         assertEq(address(receiverHub).balance, CALL_VALUE);
     }
 
+    function testFallbackPending() public {
+        vm.prank(admin);
+        receiverHub.setDecoder(DECODER_SELECTOR, address(decoder));
+
+        Call[] memory calls = new Call[](1);
+        calls[0] = Call({target: address(target), value: 0, data: CALL_DATA});
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({
+                chainId: block.chainid,
+                receiverHub: address(receiverHub),
+                deadline: DEADLINE,
+                calls: calls
+            })
+        );
+        decoder.setReturnMultichainMessage(multichainMessage);
+        decoder.setReady(false);
+
+        vm.recordLogs();
+
+        vm.prank(relayer);
+        (bool success, bytes memory returnData) = address(receiverHub).call(DISPATCH_CALLDATA);
+
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+
+        assertTrue(success);
+        assertEq(returnData.length, 0);
+        assertEq(decoder.decodeCount(), 1);
+        assertEq(target.callCount(), 0);
+        assertEq(logs.length, 1);
+        assertEq(logs[0].emitter, address(receiverHub));
+        assertEq(logs[0].topics.length, 4);
+        assertEq(logs[0].topics[0], IReceiverHub.MultichainMessageReceived.selector);
+        assertEq(logs[0].topics[1], bytes32(DECODER_SELECTOR));
+        assertEq(logs[0].topics[2], keccak256(multichainMessage));
+        assertEq(logs[0].topics[3], bytes32(IReceiverHub.Pending.selector));
+        assertEq(logs[0].data, abi.encode(relayer, address(decoder)));
+    }
+
+    function testFallbackPendingKeepsValue() public {
+        vm.prank(admin);
+        receiverHub.setDecoder(DECODER_SELECTOR, address(decoder));
+
+        Call[] memory calls = new Call[](1);
+        calls[0] = Call({target: address(target), value: CALL_VALUE, data: CALL_DATA});
+        decoder.setReturnCalls(calls);
+        decoder.setReady(false);
+
+        vm.deal(relayer, CALL_VALUE);
+
+        vm.prank(relayer);
+        (bool success,) = address(receiverHub).call{value: CALL_VALUE}(DISPATCH_CALLDATA);
+
+        assertTrue(success);
+        assertEq(target.callCount(), 0);
+        assertEq(address(target).balance, 0);
+        assertEq(address(receiverHub).balance, CALL_VALUE);
+    }
+
+    function testFallbackPendingThenReady() public {
+        vm.prank(admin);
+        receiverHub.setDecoder(DECODER_SELECTOR, address(decoder));
+
+        Call[] memory calls = new Call[](1);
+        calls[0] = Call({target: address(target), value: 0, data: CALL_DATA});
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({
+                chainId: block.chainid,
+                receiverHub: address(receiverHub),
+                deadline: DEADLINE,
+                calls: calls
+            })
+        );
+        decoder.setReturnMultichainMessage(multichainMessage);
+        decoder.setReady(false);
+
+        vm.recordLogs();
+
+        vm.prank(relayer);
+        (bool pendingSuccess,) = address(receiverHub).call(DISPATCH_CALLDATA);
+
+        assertTrue(pendingSuccess);
+        assertEq(target.callCount(), 0);
+
+        decoder.setReady(true);
+
+        vm.prank(relayer);
+        (bool readySuccess,) = address(receiverHub).call(DISPATCH_CALLDATA);
+
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+
+        assertTrue(readySuccess);
+        assertEq(target.callCount(), 1);
+        assertEq(target.lastData(), CALL_DATA);
+        assertEq(logs.length, 2);
+        assertEq(logs[0].topics[2], keccak256(multichainMessage));
+        assertEq(logs[0].topics[3], bytes32(IReceiverHub.Pending.selector));
+        assertEq(logs[1].topics[2], keccak256(multichainMessage));
+        assertEq(logs[1].topics[3], IReceiverHub.CallsMade.selector);
+    }
+
+    function testFallbackExpiredBeforePending() public {
+        vm.prank(admin);
+        receiverHub.setDecoder(DECODER_SELECTOR, address(decoder));
+
+        Call[] memory calls = new Call[](1);
+        calls[0] = Call({target: address(target), value: 0, data: CALL_DATA});
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({
+                chainId: block.chainid,
+                receiverHub: address(receiverHub),
+                deadline: DEADLINE,
+                calls: calls
+            })
+        );
+        decoder.setReturnMultichainMessage(multichainMessage);
+        decoder.setReady(false);
+
+        vm.warp(DEADLINE + 1);
+
+        vm.expectEmit(address(receiverHub));
+        emit IReceiverHub.MultichainMessageReceived(
+            DECODER_SELECTOR,
+            keccak256(multichainMessage),
+            bytes32(IReceiverHub.Expired.selector),
+            relayer,
+            address(decoder)
+        );
+
+        vm.prank(relayer);
+        (bool success,) = address(receiverHub).call(DISPATCH_CALLDATA);
+
+        assertTrue(success);
+        assertEq(target.callCount(), 0);
+    }
+
+    function testFallbackNotToThisChainBeforePending() public {
+        vm.prank(admin);
+        receiverHub.setDecoder(DECODER_SELECTOR, address(decoder));
+
+        Call[] memory calls = new Call[](1);
+        calls[0] = Call({target: address(target), value: 0, data: CALL_DATA});
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({
+                chainId: OTHER_CHAIN_ID,
+                receiverHub: address(receiverHub),
+                deadline: DEADLINE,
+                calls: calls
+            })
+        );
+        decoder.setReturnMultichainMessage(multichainMessage);
+        decoder.setReady(false);
+
+        vm.prank(relayer);
+        (bool success, bytes memory returnData) = address(receiverHub).call(DISPATCH_CALLDATA);
+
+        assertFalse(success);
+        assertEq(
+            returnData, abi.encodeWithSelector(IReceiverHub.NotToThisChain.selector, OTHER_CHAIN_ID)
+        );
+    }
+
+    function testFallbackNotToReceiverHubBeforePending() public {
+        vm.prank(admin);
+        receiverHub.setDecoder(DECODER_SELECTOR, address(decoder));
+
+        Call[] memory calls = new Call[](1);
+        calls[0] = Call({target: address(target), value: 0, data: CALL_DATA});
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({
+                chainId: block.chainid,
+                receiverHub: otherReceiverHub,
+                deadline: DEADLINE,
+                calls: calls
+            })
+        );
+        decoder.setReturnMultichainMessage(multichainMessage);
+        decoder.setReady(false);
+
+        vm.prank(relayer);
+        (bool success, bytes memory returnData) = address(receiverHub).call(DISPATCH_CALLDATA);
+
+        assertFalse(success);
+        assertEq(
+            returnData,
+            abi.encodeWithSelector(IReceiverHub.NotToReceiverHub.selector, otherReceiverHub)
+        );
+    }
+
     function testFallbackNotToThisChainBeforeExpired() public {
         vm.prank(admin);
         receiverHub.setDecoder(DECODER_SELECTOR, address(decoder));

@@ -34,7 +34,9 @@ contract L1CrossDomainMessengerDecoder is IDecoder {
     /// @param caller Account that called the Receiver Hub. MUST be the L2CrossDomainMessenger.
     /// @param data Encoded `crossDomainMessengerCall` function.
     /// @return Encoded `MultichainMessage`, as SenderHub sent it.
-    function decode(address caller, bytes calldata data) public view returns (bytes memory) {
+    /// @return Always true, so the Receiver Hub never logs a message from this decoder as
+    ///         `Pending`.
+    function decode(address caller, bytes calldata data) public view returns (bytes memory, bool) {
         require(msg.sender == RECEIVER_HUB, CallerNotReceiverHub());
         require(caller == L2_MESSENGER, InvalidReceiverHubCaller());
         require(
@@ -49,6 +51,6 @@ contract L1CrossDomainMessengerDecoder is IDecoder {
             InvalidSelector()
         );
 
-        return abi.decode(data[4:], (bytes));
+        return (abi.decode(data[4:], (bytes)), true);
     }
 }

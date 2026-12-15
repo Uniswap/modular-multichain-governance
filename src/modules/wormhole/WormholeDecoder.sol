@@ -42,7 +42,9 @@ contract WormholeDecoder is IDecoder {
     /// @dev Each hash is consumed at most once, so a Verifiable Message cannot be replayed.
     /// @param data Encoded `wormholeCall` function.
     /// @return Encoded `MultichainMessage`, as SenderHub sent it.
-    function decode(address, bytes calldata data) public returns (bytes memory) {
+    /// @return Always true, so the Receiver Hub never logs a message from this decoder as
+    ///         `Pending`.
+    function decode(address, bytes calldata data) public returns (bytes memory, bool) {
         require(msg.sender == RECEIVER_HUB, CallerNotReceiverHub());
         require(data.length >= 4, CalldataTooShort());
 
@@ -63,6 +65,6 @@ contract WormholeDecoder is IDecoder {
 
         consumed[vm.hash] = true;
 
-        return vm.payload;
+        return (vm.payload, true);
     }
 }

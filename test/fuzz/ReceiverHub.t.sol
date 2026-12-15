@@ -15,6 +15,9 @@ contract ReceiverHubFuzzTest is Test {
     bytes4 internal constant DECODER_SELECTOR = 0x11223344;
     bytes4 internal constant ERC165_INTERFACE_ID = 0x01ffc9a7;
 
+    // Shorter than a selector, so `MockTarget` always records the call in its `fallback`.
+    bytes internal constant CALL_DATA = hex"c0ffee";
+
     function testFuzzSetDecoder(
         address owner,
         address caller,
@@ -172,7 +175,7 @@ contract ReceiverHubFuzzTest is Test {
         receiverHub.setDecoder(DECODER_SELECTOR, address(decoder));
 
         Call[] memory calls = new Call[](1);
-        calls[0] = Call({target: address(target), value: 0, data: abi.encode(deadline)});
+        calls[0] = Call({target: address(target), value: 0, data: CALL_DATA});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
                 chainId: block.chainid,
@@ -200,6 +203,52 @@ contract ReceiverHubFuzzTest is Test {
 
         assertTrue(success);
         assertEq(target.callCount(), expired ? 0 : 1);
+    }
+
+    function testFuzzFallbackReady(bool ready, uint256 deadline, uint256 timestamp) public {
+        timestamp = bound(timestamp, 0, type(uint64).max);
+
+        vm.prank(admin);
+        ReceiverHub receiverHub = new ReceiverHub();
+
+        MockDecoder decoder = new MockDecoder();
+        MockTarget target = new MockTarget();
+
+        vm.prank(admin);
+        receiverHub.setDecoder(DECODER_SELECTOR, address(decoder));
+
+        Call[] memory calls = new Call[](1);
+        calls[0] = Call({target: address(target), value: 0, data: CALL_DATA});
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({
+                chainId: block.chainid,
+                receiverHub: address(receiverHub),
+                deadline: deadline,
+                calls: calls
+            })
+        );
+        decoder.setReturnMultichainMessage(multichainMessage);
+        decoder.setReady(ready);
+
+        vm.warp(timestamp);
+
+        bytes32 disposition = IReceiverHub.CallsMade.selector;
+        if (timestamp > deadline) disposition = IReceiverHub.Expired.selector;
+        else if (!ready) disposition = IReceiverHub.Pending.selector;
+
+        vm.expectEmit(address(receiverHub));
+        emit IReceiverHub.MultichainMessageReceived(
+            DECODER_SELECTOR,
+            keccak256(multichainMessage),
+            disposition,
+            address(this),
+            address(decoder)
+        );
+
+        (bool success,) = address(receiverHub).call(abi.encodePacked(DECODER_SELECTOR));
+
+        assertTrue(success);
+        assertEq(target.callCount(), disposition == IReceiverHub.CallsMade.selector ? 1 : 0);
     }
 
     function testFuzzFallbackDestination(

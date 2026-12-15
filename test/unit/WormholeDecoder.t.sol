@@ -95,11 +95,11 @@ contract WormholeDecoderTest is Test {
         );
 
         vm.prank(receiverHub);
-        bytes memory decoded = decoder.decode(
-            address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM))
-        );
+        (bytes memory decoded, bool ready) =
+            decoder.decode(address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM)));
 
         assertEq(decoded, multichainMessage);
+        assertTrue(ready);
         assertTrue(decoder.consumed(MESSAGE_HASH));
         assertFalse(decoder.consumed(NEXT_MESSAGE_HASH));
     }
@@ -124,11 +124,11 @@ contract WormholeDecoderTest is Test {
         );
 
         vm.prank(receiverHub);
-        bytes memory decoded = decoder.decode(
-            address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM))
-        );
+        (bytes memory decoded, bool ready) =
+            decoder.decode(address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM)));
 
         assertEq(decoded, "");
+        assertTrue(ready);
     }
 
     function testDecodeCallerNotReceiverHub() public {
@@ -296,11 +296,11 @@ contract WormholeDecoderTest is Test {
         );
 
         vm.prank(receiverHub);
-        bytes memory decoded = decoder.decode(
-            address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM))
-        );
+        (bytes memory decoded, bool ready) =
+            decoder.decode(address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM)));
 
         assertEq(decoded, MULTICHAIN_MESSAGE);
+        assertTrue(ready);
     }
 
     function testDecodeNotFromEthereum() public {
@@ -638,11 +638,11 @@ contract WormholeDecoderTest is Test {
         );
 
         vm.prank(receiverHub);
-        bytes memory decoded = decoder.decode(
-            address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM))
-        );
+        (bytes memory decoded, bool ready) =
+            decoder.decode(address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM)));
 
         assertEq(decoded, GARBAGE_PAYLOAD);
+        assertTrue(ready);
     }
 
     function testDecodeVersionNotChecked() public {
@@ -665,11 +665,11 @@ contract WormholeDecoderTest is Test {
         );
 
         vm.prank(receiverHub);
-        bytes memory decoded = decoder.decode(
-            address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM))
-        );
+        (bytes memory decoded, bool ready) =
+            decoder.decode(address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM)));
 
         assertEq(decoded, MULTICHAIN_MESSAGE);
+        assertTrue(ready);
     }
 
     function testDecodeConsistencyLevelNotChecked() public {
@@ -692,11 +692,11 @@ contract WormholeDecoderTest is Test {
         );
 
         vm.prank(receiverHub);
-        bytes memory decoded = decoder.decode(
-            address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM))
-        );
+        (bytes memory decoded, bool ready) =
+            decoder.decode(address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM)));
 
         assertEq(decoded, MULTICHAIN_MESSAGE);
+        assertTrue(ready);
     }
 
     function testDecodeReceiverHubNotChecked() public {
@@ -722,17 +722,18 @@ contract WormholeDecoderTest is Test {
         );
 
         vm.prank(receiverHub);
-        bytes memory decoded = decoder.decode(
-            address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM))
-        );
+        (bytes memory decoded, bool ready) =
+            decoder.decode(address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM)));
 
         vm.prank(otherReceiverHub);
-        bytes memory otherDecoded = otherHubDecoder.decode(
+        (bytes memory otherDecoded, bool otherDecodedReady) = otherHubDecoder.decode(
             address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM))
         );
 
         assertEq(decoded, MULTICHAIN_MESSAGE);
+        assertTrue(ready);
         assertEq(otherDecoded, MULTICHAIN_MESSAGE);
+        assertTrue(otherDecodedReady);
         assertTrue(decoder.consumed(MESSAGE_HASH));
         assertTrue(otherHubDecoder.consumed(MESSAGE_HASH));
     }

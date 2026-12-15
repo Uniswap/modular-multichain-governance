@@ -90,7 +90,7 @@ contract WormholeDecoderFuzzTest is Test {
         } else if (emitterChainId != ETH_WORMHOLE_CHAIN_ID) {
             expected = abi.encodeWithSelector(WormholeError.NotFromEthereum.selector);
         } else {
-            expected = abi.encode(multichainMessage);
+            expected = abi.encode(multichainMessage, true);
         }
 
         wormhole.setParseAndVerifyVM(
@@ -123,7 +123,7 @@ contract WormholeDecoderFuzzTest is Test {
             );
 
         assertEq(returnData, expected);
-        assertEq(success, keccak256(expected) == keccak256(abi.encode(multichainMessage)));
+        assertEq(success, keccak256(expected) == keccak256(abi.encode(multichainMessage, true)));
         assertEq(decoder.consumed(input.messageHash), success);
     }
 
@@ -157,10 +157,11 @@ contract WormholeDecoderFuzzTest is Test {
         );
 
         vm.prank(fixedReceiverHub);
-        bytes memory decoded =
+        (bytes memory decoded, bool ready) =
             decoder.decode(caller, abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM)));
 
         assertEq(decoded, multichainMessage);
+        assertTrue(ready);
     }
 
     function testFuzzDecodeSequenceIgnored(DecodeInput calldata input) public {
@@ -301,9 +302,8 @@ contract WormholeDecoderFuzzTest is Test {
         );
 
         vm.prank(receiverHub);
-        bytes memory firstDecoded = decoder.decode(
-            address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM))
-        );
+        (bytes memory firstDecoded, bool firstDecodedReady) =
+            decoder.decode(address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM)));
 
         wormhole.setParseAndVerifyVM(
             VerifiableMessage({
@@ -333,14 +333,16 @@ contract WormholeDecoderFuzzTest is Test {
             assertFalse(decoder.consumed(secondHash));
 
             vm.prank(receiverHub);
-            bytes memory secondDecoded = decoder.decode(
+            (bytes memory secondDecoded, bool secondDecodedReady) = decoder.decode(
                 address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM))
             );
 
             assertEq(secondDecoded, multichainMessage);
+            assertTrue(secondDecodedReady);
         }
 
         assertEq(firstDecoded, multichainMessage);
+        assertTrue(firstDecodedReady);
         assertTrue(decoder.consumed(firstHash));
         assertTrue(decoder.consumed(secondHash));
     }

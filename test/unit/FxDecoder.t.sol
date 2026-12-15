@@ -52,7 +52,7 @@ contract FxDecoderTest is Test {
         );
 
         vm.prank(receiverHub);
-        bytes memory decoded = decoder.decode(
+        (bytes memory decoded, bool ready) = decoder.decode(
             fxChild,
             abi.encodeCall(
                 IFxMessageProcessor.processMessageFromRoot, (STATE_ID, senderHub, multichainMessage)
@@ -60,16 +60,18 @@ contract FxDecoderTest is Test {
         );
 
         assertEq(decoded, multichainMessage);
+        assertTrue(ready);
     }
 
     function testDecodeEmptyMessage() public {
         vm.prank(receiverHub);
-        bytes memory decoded = decoder.decode(
+        (bytes memory decoded, bool ready) = decoder.decode(
             fxChild,
             abi.encodeCall(IFxMessageProcessor.processMessageFromRoot, (STATE_ID, senderHub, ""))
         );
 
         assertEq(decoded.length, 0);
+        assertTrue(ready);
     }
 
     function testDecodeCallerNotReceiverHub() public {
@@ -182,7 +184,7 @@ contract FxDecoderTest is Test {
         );
 
         vm.prank(receiverHub);
-        bytes memory zeroStateId = decoder.decode(
+        (bytes memory zeroStateId, bool zeroStateIdReady) = decoder.decode(
             fxChild,
             abi.encodeCall(
                 IFxMessageProcessor.processMessageFromRoot, (0, senderHub, multichainMessage)
@@ -190,7 +192,7 @@ contract FxDecoderTest is Test {
         );
 
         vm.prank(receiverHub);
-        bytes memory maxStateId = decoder.decode(
+        (bytes memory maxStateId, bool maxStateIdReady) = decoder.decode(
             fxChild,
             abi.encodeCall(
                 IFxMessageProcessor.processMessageFromRoot,
@@ -199,7 +201,9 @@ contract FxDecoderTest is Test {
         );
 
         assertEq(zeroStateId, multichainMessage);
+        assertTrue(zeroStateIdReady);
         assertEq(maxStateId, multichainMessage);
+        assertTrue(maxStateIdReady);
     }
 
     function testDecodeMalformedOuterPayload() public {
@@ -223,7 +227,7 @@ contract FxDecoderTest is Test {
 
     function testDecodeMalformedMessageVerbatim() public {
         vm.prank(receiverHub);
-        bytes memory decoded = decoder.decode(
+        (bytes memory decoded, bool ready) = decoder.decode(
             fxChild,
             abi.encodeCall(
                 IFxMessageProcessor.processMessageFromRoot, (STATE_ID, senderHub, GARBAGE_TAIL)
@@ -231,5 +235,6 @@ contract FxDecoderTest is Test {
         );
 
         assertEq(decoded, GARBAGE_TAIL);
+        assertTrue(ready);
     }
 }

@@ -69,9 +69,10 @@ contract FxDecoderFuzzTest is Test {
             decoder.decode(caller, payload);
         } else {
             vm.prank(receiverHub);
-            bytes memory decoded = decoder.decode(caller, payload);
+            (bytes memory decoded, bool ready) = decoder.decode(caller, payload);
 
             assertEq(decoded, multichainMessage);
+            assertTrue(ready);
         }
     }
 
@@ -85,9 +86,10 @@ contract FxDecoderFuzzTest is Test {
         );
 
         vm.prank(fixedReceiverHub);
-        bytes memory decoded = decoder.decode(fxChild, payload);
+        (bytes memory decoded, bool ready) = decoder.decode(fxChild, payload);
 
         assertEq(decoded, multichainMessage);
+        assertTrue(ready);
     }
 
     function testFuzzDecodeShortCalldata(bytes calldata data) public {

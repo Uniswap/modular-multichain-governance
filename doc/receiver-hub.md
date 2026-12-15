@@ -39,11 +39,13 @@ and open to any caller. For each message it:
 1. Looks up the decoder for `msg.sig`, and reverts with `NoDecoderForSelector(selector)` if there is
    none.
 2. Calls `decoder.decode(msg.sender, msg.data)`, which checks the message and returns the
-   encoded `MultichainMessage`, whose `calls` are a list of `Call`s (`target`, `value`, `data`).
+   encoded `MultichainMessage`, whose `calls` are a list of `Call`s (`target`, `value`, `data`),
+   and `ready`, whether the hub should make the calls now.
 3. Reverts with `NotToThisChain(chainId)` unless the message's `chainId` is `block.chainid`, then
    with `NotToReceiverHub(receiverHub)` unless its `receiverHub` is this hub.
 4. Makes each call in order with its value, and reverts with `CallFail(target, revertData)` if one
-   fails. It skips this step if `block.timestamp` is past the message's `deadline`.
+   fails. It skips this step if `block.timestamp` is past the message's `deadline`, or if `ready`
+   is false.
 5. Emits `MultichainMessageReceived(selector, messageHash, disposition, caller, decoder)` once,
    where `messageHash` is `keccak256` of the encoded `MultichainMessage` and `disposition` says
    whether the hub made the calls. See [Reverts and dispositions](#reverts-and-dispositions).
@@ -80,21 +82,52 @@ The hub succeeds without making the calls when the message is authentic and boun
 past its `deadline`. A revert would leave any Ether the message carries in the bridge, and every
 retry would fail the same way: the OP Stack's `L2CrossDomainMessenger` would hold it for good, and
 an Arbitrum ticket's escrow until the ticket expires. Succeeding moves the Ether to the hub and
-closes the message. The hub checks
-the destination before the deadline, so an expired message relayed to the wrong chain or hub still
-reverts.
+closes the message. The hub checks the destination before the deadline, so an expired message
+relayed to the wrong chain or hub still reverts.
+
+The hub also succeeds without making the calls when the decoder returns `ready` false. The decoder
+has accepted the message, but its calls wait for a later call to the hub. A revert would undo
+whatever the decoder recorded about the delivery, such as a count of the bridges that have
+delivered it. The hub checks the deadline before `ready`, so a message past its deadline logs
+`Expired` whatever the decoder returns. See [Pending messages](#pending-messages).
 
 A successful message does not always mean the calls were made, so `MultichainMessageReceived`
 carries a `disposition`:
 
-| Disposition                 | The hub                                            |
-| --------------------------- | -------------------------------------------------- |
-| `CallsMade.selector`        | Made every call                                    |
-| `bytes32(Expired.selector)` | Made no call, as the message was past its deadline |
+| Disposition                 | The hub                                             |
+| --------------------------- | --------------------------------------------------- |
+| `CallsMade.selector`        | Made every call                                     |
+| `bytes32(Expired.selector)` | Made no call, as the message was past its deadline  |
+| `bytes32(Pending.selector)` | Made no call, as the decoder returned `ready` false |
 
-`CallsMade` is an event and `Expired` an error, both declared in `IReceiverHub`, so the compiler
-derives each value and the ABI carries its name. The hub never logs `CallsMade` on its own and
-never throws `Expired`.
+`CallsMade` is an event, and `Expired` and `Pending` are errors, all declared in `IReceiverHub`, so
+the compiler derives each value and the ABI carries its name. The hub never logs `CallsMade` on its
+own and never throws `Expired` or `Pending`.
+
+## Pending messages
+
+A decoder returns `ready` false when it accepts a message whose calls depend on something on this
+chain that has not happened yet. None of the five bridge decoders does. It lets a decoder support:
+
+- **M-of-N across bridges.** The decoder counts deliveries of the same message through different
+  bridges and returns true on the M-th. In one variant, a message from a fast bridge runs only once
+  a slower, more secure bridge delivers it too.
+- **A delay or veto window.** The decoder records when the message arrived and returns false. Once
+  the window has passed, anyone calls the hub again under a selector the decoder serves, and the
+  decoder returns the stored message with true. A designated account on this chain could cancel
+  the message during the window.
+- **Ordering.** The decoder stores a message that arrives before the one it follows, and returns it
+  with true once the earlier one has run.
+- **Prerequisites.** The decoder waits for state on this chain, such as a deployment, before it
+  returns the message with true.
+- **A pause.** A designated account on this chain pauses execution, and the decoder returns the
+  messages it accepted with true once the pause ends.
+
+Each case needs a later call to the hub that carries the message again: another bridge's delivery,
+or a call the decoder answers from its own storage. That call logs `Expired` if it comes after the
+message's `deadline`. A decoder must return the whole message when it returns false, since the hub
+checks the message's chain and `ReceiverHub` first, and must revert on a message it does not
+accept.
 
 ## Ether
 
@@ -102,16 +135,17 @@ Call values are paid from the hub's Ether balance. That is the Ether delivered w
 which only Arbitrum Orbit and the OP Stack carry, plus anything the hub already holds. The hub does
 not compare `msg.value` to what the calls spend. A call the balance cannot cover fails, and the
 message reverts with `CallFail`. The Ether delivered with a message past its deadline stays in the
-hub.
+hub. So does the Ether delivered with a pending message, where the later call that makes the
+message's calls can spend it.
 
 The hub also has a `receive` function, so anyone can fund it with a plain transfer.
 
-The `SenderHub` sends exactly the sum of a message's call values, so a message's calls never need
-Ether the hub already holds. Governance takes that Ether out with `withdraw(recipient)`, which sends
-the hub's whole balance to `recipient`. It is owner-only and reverts with `WithdrawFail` if the
-recipient does not accept it. When the hub is its own owner, governance calls it with an action
-whose call targets the hub. On a chain whose native asset is not Ether, such as X Layer, `withdraw`
-sends that asset.
+The `SenderHub` sends exactly the sum of a message's call values, so a message whose calls run on
+its delivery never needs Ether the hub already holds. Governance takes that Ether out with
+`withdraw(recipient)`, which sends the hub's whole balance to `recipient`. It is owner-only and
+reverts with `WithdrawFail` if the recipient does not accept it. When the hub is its own owner,
+governance calls it with an action whose call targets the hub. On a chain whose native asset is not
+Ether, such as X Layer, `withdraw` sends that asset.
 
 ## Notes
 

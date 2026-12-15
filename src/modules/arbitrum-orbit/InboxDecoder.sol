@@ -25,7 +25,9 @@ contract InboxDecoder is IDecoder {
     /// @param caller Account that called the Receiver Hub. MUST be aliased Sender Hub.
     /// @param data Encoded `arbitrumCall` function.
     /// @return Encoded `MultichainMessage`, as SenderHub sent it.
-    function decode(address caller, bytes calldata data) public view returns (bytes memory) {
+    /// @return Always true, so the Receiver Hub never logs a message from this decoder as
+    ///         `Pending`.
+    function decode(address caller, bytes calldata data) public view returns (bytes memory, bool) {
         require(msg.sender == RECEIVER_HUB, CallerNotReceiverHub());
         require(removeAlias(caller) == SENDER_HUB, NotFromSenderHub());
         require(data.length >= 4, CalldataTooShort());
@@ -33,7 +35,7 @@ contract InboxDecoder is IDecoder {
         bytes4 selector = bytes4(data[:4]);
         require(selector == IArbitrumCalls.arbitrumCall.selector, InvalidSelector());
 
-        return abi.decode(data[4:], (bytes));
+        return (abi.decode(data[4:], (bytes)), true);
     }
 
     /// @notice Removes the alias from an aliased address per Arbitrum Orbit system's rules.

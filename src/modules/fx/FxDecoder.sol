@@ -26,7 +26,9 @@ contract FxDecoder is IDecoder {
     /// @param caller Account that called the Receiver Hub. MUST be the FxChild.
     /// @param data Data encoded in `processMessageFromRoot` from FxChild.
     /// @return Encoded `MultichainMessage`, as SenderHub sent it.
-    function decode(address caller, bytes calldata data) public view returns (bytes memory) {
+    /// @return Always true, so the Receiver Hub never logs a message from this decoder as
+    ///         `Pending`.
+    function decode(address caller, bytes calldata data) public view returns (bytes memory, bool) {
         require(msg.sender == RECEIVER_HUB, CallerNotReceiverHub());
         require(caller == FX_CHILD, InvalidReceiverHubCaller());
         require(data.length >= 4, CalldataTooShort());
@@ -39,6 +41,6 @@ contract FxDecoder is IDecoder {
             abi.decode(encodedMessageFromRoot, (uint256, address, bytes));
         require(rootMessageSender == SENDER_HUB, NotFromSenderHub());
 
-        return multichainMessage;
+        return (multichainMessage, true);
     }
 }
