@@ -55,7 +55,7 @@ contract ReceiverHub is Owned(msg.sender), IReceiverHub {
             require(success, CallFail(target, returnedData));
         }
 
-        emit CallsReceived(msg.sender, msg.sig, decoder);
+        emit MultichainMessageReceived(msg.sig, keccak256(multichainMessage), msg.sender, decoder);
     }
 
     /// @inheritdoc IReceiverHub

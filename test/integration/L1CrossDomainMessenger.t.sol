@@ -175,6 +175,9 @@ abstract contract L1CrossDomainMessengerIntegrationTest is Test {
         MultichainAction[] memory actions = new MultichainAction[](1);
         actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: calls});
 
+        // Expect the Sender Hub and the Receiver Hub to log the same hash for the message.
+        bytes32 multichainMessageHash = keccak256(abi.encode(MultichainMessage({calls: calls})));
+
         bytes memory message = abi.encodeCall(
             ICrossDomainMessengerCalls.crossDomainMessengerCall,
             (abi.encode(MultichainMessage({calls: calls})))
@@ -206,7 +209,9 @@ abstract contract L1CrossDomainMessengerIntegrationTest is Test {
         );
 
         vm.expectEmit(address(senderHub));
-        emit ISenderHub.SendMultichainAction(L2_CHAIN_ID, L1_MESSENGER, address(encoder));
+        emit ISenderHub.MultichainMessageSent(
+            L2_CHAIN_ID, L1_MESSENGER, multichainMessageHash, address(encoder)
+        );
 
         vm.prank(admin);
         senderHub.sendMultichainActions(actions);
@@ -233,9 +238,10 @@ abstract contract L1CrossDomainMessengerIntegrationTest is Test {
         vm.expectCall(address(target), 0, CALL_DATA, 1);
 
         vm.expectEmit(address(receiverHub));
-        emit IReceiverHub.CallsReceived(
-            L2_MESSENGER,
+        emit IReceiverHub.MultichainMessageReceived(
             ICrossDomainMessengerCalls.crossDomainMessengerCall.selector,
+            multichainMessageHash,
+            L2_MESSENGER,
             address(decoder)
         );
 
@@ -516,6 +522,8 @@ abstract contract L1CrossDomainMessengerIntegrationTest is Test {
         MultichainAction[] memory actions = new MultichainAction[](1);
         actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: calls});
 
+        bytes32 multichainMessageHash = keccak256(abi.encode(MultichainMessage({calls: calls})));
+
         vm.recordLogs();
 
         vm.prank(admin);
@@ -565,9 +573,10 @@ abstract contract L1CrossDomainMessengerIntegrationTest is Test {
         target.setRevert(false);
 
         vm.expectEmit(address(receiverHub));
-        emit IReceiverHub.CallsReceived(
-            L2_MESSENGER,
+        emit IReceiverHub.MultichainMessageReceived(
             ICrossDomainMessengerCalls.crossDomainMessengerCall.selector,
+            multichainMessageHash,
+            L2_MESSENGER,
             address(decoder)
         );
 
@@ -890,8 +899,11 @@ contract L1CrossDomainMessengerMultichainTest is Test {
 
         for (uint256 i; i < 3; i++) {
             vm.expectEmit(address(senderHub));
-            emit ISenderHub.SendMultichainAction(
-                remotes[i].chainId, remotes[i].l1Messenger, address(encoder)
+            emit ISenderHub.MultichainMessageSent(
+                remotes[i].chainId,
+                remotes[i].l1Messenger,
+                keccak256(abi.encode(MultichainMessage({calls: actions[i].calls}))),
+                address(encoder)
             );
         }
 
@@ -918,9 +930,10 @@ contract L1CrossDomainMessengerMultichainTest is Test {
             assertEq(block.chainid, remotes[i].chainId);
 
             vm.expectEmit(address(remotes[i].receiverHub));
-            emit IReceiverHub.CallsReceived(
-                L2_MESSENGER,
+            emit IReceiverHub.MultichainMessageReceived(
                 ICrossDomainMessengerCalls.crossDomainMessengerCall.selector,
+                keccak256(abi.encode(MultichainMessage({calls: actions[i].calls}))),
+                L2_MESSENGER,
                 address(remotes[i].decoder)
             );
 

@@ -140,6 +140,9 @@ abstract contract FxIntegrationTest is Test {
         MultichainAction[] memory actions = new MultichainAction[](1);
         actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: calls});
 
+        // Expect the Sender Hub and the Receiver Hub to log the same hash for the message.
+        bytes32 messageHash = keccak256(abi.encode(MultichainMessage({calls: calls})));
+
         bytes memory message = abi.encode(MultichainMessage({calls: calls}));
         bytes memory stateData = abi.encode(address(senderHub), address(receiverHub), message);
         uint256 stateId = IPolygonStateSender(stateSender).counter() + 1;
@@ -150,7 +153,7 @@ abstract contract FxIntegrationTest is Test {
         emit IPolygonStateSender.StateSynced(stateId, fxChild, stateData);
 
         vm.expectEmit(address(senderHub));
-        emit ISenderHub.SendMultichainAction(L2_CHAIN_ID, FX_ROOT, address(encoder));
+        emit ISenderHub.MultichainMessageSent(L2_CHAIN_ID, FX_ROOT, messageHash, address(encoder));
 
         vm.prank(admin);
         senderHub.sendMultichainActions(actions);
@@ -173,8 +176,11 @@ abstract contract FxIntegrationTest is Test {
         emit IPolygonFxChild.NewFxMessage(address(senderHub), address(receiverHub), message);
 
         vm.expectEmit(address(receiverHub));
-        emit IReceiverHub.CallsReceived(
-            fxChild, IFxMessageProcessor.processMessageFromRoot.selector, address(decoder)
+        emit IReceiverHub.MultichainMessageReceived(
+            IFxMessageProcessor.processMessageFromRoot.selector,
+            messageHash,
+            fxChild,
+            address(decoder)
         );
 
         vm.expectEmit(address(STATE_RECEIVER));
@@ -375,6 +381,8 @@ abstract contract FxIntegrationTest is Test {
         MultichainAction[] memory actions = new MultichainAction[](1);
         actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: calls});
 
+        bytes32 messageHash = keccak256(abi.encode(MultichainMessage({calls: calls})));
+
         vm.recordLogs();
 
         vm.prank(admin);
@@ -426,8 +434,11 @@ abstract contract FxIntegrationTest is Test {
         emit IPolygonStateReceiver.StateSyncReplay(syncs[0].id);
 
         vm.expectEmit(address(receiverHub));
-        emit IReceiverHub.CallsReceived(
-            fxChild, IFxMessageProcessor.processMessageFromRoot.selector, address(decoder)
+        emit IReceiverHub.MultichainMessageReceived(
+            IFxMessageProcessor.processMessageFromRoot.selector,
+            messageHash,
+            fxChild,
+            address(decoder)
         );
 
         vm.prank(bob);

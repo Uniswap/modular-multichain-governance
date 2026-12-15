@@ -21,12 +21,19 @@ interface ISenderHub {
     /// @param encoder Encoder module.
     event SetEncoder(uint256 indexed chainId, address indexed encoder);
 
-    /// @notice Logged when a multichain action is sent.
-    /// @param chainId Chain the action targets.
-    /// @param bridge Bridge address to be called (returned by `encoder`).
+    /// @notice Logged for each bridge call that sends a multichain message.
+    /// @dev `encoder` is not indexed, since it is `encoders(chainId)` when the hub sent the
+    ///      message. `messageHash` is not unique: identical messages share it.
+    /// @param chainId Chain the message targets.
+    /// @param bridge Bridge called (returned by `encoder`).
+    /// @param messageHash Hash of the encoded `MultichainMessage`, which the `ReceiverHub` logs
+    ///        when it receives the message.
     /// @param encoder Encoder module.
-    event SendMultichainAction(
-        uint256 indexed chainId, address indexed bridge, address indexed encoder
+    event MultichainMessageSent(
+        uint256 indexed chainId,
+        address indexed bridge,
+        bytes32 indexed messageHash,
+        address encoder
     );
 
     /// @notice Logged when a receiver hub is set.

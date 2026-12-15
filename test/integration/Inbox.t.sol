@@ -150,6 +150,9 @@ abstract contract InboxIntegrationTest is Test {
         MultichainAction[] memory actions = new MultichainAction[](1);
         actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: calls});
 
+        // Expect the Sender Hub and the Receiver Hub to log the same hash for the message.
+        bytes32 messageHash = keccak256(abi.encode(MultichainMessage({calls: calls})));
+
         bytes memory message = abi.encodeCall(
             IArbitrumCalls.arbitrumCall, (abi.encode(MultichainMessage({calls: calls})))
         );
@@ -175,7 +178,7 @@ abstract contract InboxIntegrationTest is Test {
         );
 
         vm.expectEmit(address(senderHub));
-        emit ISenderHub.SendMultichainAction(L2_CHAIN_ID, INBOX, address(encoder));
+        emit ISenderHub.MultichainMessageSent(L2_CHAIN_ID, INBOX, messageHash, address(encoder));
 
         vm.prank(admin);
         senderHub.sendMultichainActions{value: GAS_VALUE}(actions);
@@ -204,8 +207,8 @@ abstract contract InboxIntegrationTest is Test {
         vm.expectCall(address(target), 0, CALL_DATA, 1);
 
         vm.expectEmit(address(receiverHub));
-        emit IReceiverHub.CallsReceived(
-            aliasedSenderHub, IArbitrumCalls.arbitrumCall.selector, address(decoder)
+        emit IReceiverHub.MultichainMessageReceived(
+            IArbitrumCalls.arbitrumCall.selector, messageHash, aliasedSenderHub, address(decoder)
         );
 
         (bool success, bytes memory returnData) = ArbitrumRelayer.relay(tickets[0]);
@@ -483,6 +486,8 @@ abstract contract InboxIntegrationTest is Test {
         MultichainAction[] memory actions = new MultichainAction[](1);
         actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: calls});
 
+        bytes32 messageHash = keccak256(abi.encode(MultichainMessage({calls: calls})));
+
         vm.recordLogs();
 
         vm.prank(admin);
@@ -517,8 +522,8 @@ abstract contract InboxIntegrationTest is Test {
         target.setRevert(false);
 
         vm.expectEmit(address(receiverHub));
-        emit IReceiverHub.CallsReceived(
-            aliasedSenderHub, IArbitrumCalls.arbitrumCall.selector, address(decoder)
+        emit IReceiverHub.MultichainMessageReceived(
+            IArbitrumCalls.arbitrumCall.selector, messageHash, aliasedSenderHub, address(decoder)
         );
 
         (success, returnData) = ArbitrumRelayer.redeem(tickets[0], GAS_LIMIT);

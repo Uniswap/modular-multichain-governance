@@ -123,10 +123,10 @@ tests' traces, in the replay where the first attempt fails.
 
 | Action in the fork tests                                     | Gas it needs | First attempt   |
 | ------------------------------------------------------------ | -----------: | --------------- |
-| `PoolManager.setProtocolFeeController`                       |     `36_596` | Succeeds        |
-| One call that uses `96_092` gas                              |    `123_560` | Succeeds        |
-| Three calls that use `148_876` gas between them              |    `186_312` | Runs out of gas |
-| One call to an empty account with `29_600` bytes of calldata |    `487_880` | Runs out of gas |
+| `PoolManager.setProtocolFeeController`                       |     `37_167` | Succeeds        |
+| One call that uses `96_092` gas                              |    `124_125` | Succeeds        |
+| Three calls that use `148_876` gas between them              |    `186_949` | Runs out of gas |
+| One call to an empty account with `29_600` bytes of calldata |    `493_989` | Runs out of gas |
 
 > Note: An action that needs more than `160_000` gas is accepted on L1 and fails on Polygon with
 > none of its calls made. It executes only when someone [replays](#retries) it. Size an action with

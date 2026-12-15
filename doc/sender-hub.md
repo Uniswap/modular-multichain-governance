@@ -25,7 +25,8 @@ Each chain ID has one encoder, so changing a chain's bridge means pointing it at
    list of `Call`s (`target`, `value`, `data`) addressed to the bridge. Encoders carry the message
    without reading the calls.
 4. Makes each call with its value, and reverts with `CallFail(bridge, revertData)` if one fails.
-5. Emits `SendMultichainAction(chainId, bridge, encoder)` for each call made.
+5. Emits `MultichainMessageSent(chainId, bridge, messageHash, encoder)` for each call made, where
+   `messageHash` is `keccak256` of the encoded `MultichainMessage`.
 
 The hub makes the bridge calls itself instead of leaving them to the encoder, so the sender every
 bridge records is the `SenderHub`. That is the address the decoders on the remote chains check.

@@ -152,6 +152,9 @@ abstract contract WormholeIntegrationTest is Test {
         MultichainAction[] memory actions = new MultichainAction[](1);
         actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: calls});
 
+        // Expect the Sender Hub and the Receiver Hub to log the same hash for the message.
+        bytes32 messageHash = keccak256(abi.encode(MultichainMessage({calls: calls})));
+
         bytes memory payload =
             abi.encode(L2_CHAIN_ID, abi.encode(MultichainMessage({calls: calls})));
         uint64 sequence = IWormholeCore(MAINNET_WORMHOLE).nextSequence(address(senderHub));
@@ -166,7 +169,9 @@ abstract contract WormholeIntegrationTest is Test {
         );
 
         vm.expectEmit(address(senderHub));
-        emit ISenderHub.SendMultichainAction(L2_CHAIN_ID, MAINNET_WORMHOLE, address(encoder));
+        emit ISenderHub.MultichainMessageSent(
+            L2_CHAIN_ID, MAINNET_WORMHOLE, messageHash, address(encoder)
+        );
 
         vm.prank(admin);
         senderHub.sendMultichainActions(actions);
@@ -204,7 +209,9 @@ abstract contract WormholeIntegrationTest is Test {
         vm.expectCall(address(target), 0, CALL_DATA, 1);
 
         vm.expectEmit(address(receiverHub));
-        emit IReceiverHub.CallsReceived(bob, IWormholeCalls.wormholeCall.selector, address(decoder));
+        emit IReceiverHub.MultichainMessageReceived(
+            IWormholeCalls.wormholeCall.selector, messageHash, bob, address(decoder)
+        );
 
         // Anyone can submit it.
         vm.prank(bob);
@@ -499,6 +506,8 @@ abstract contract WormholeIntegrationTest is Test {
         MultichainAction[] memory actions = new MultichainAction[](1);
         actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: calls});
 
+        bytes32 messageHash = keccak256(abi.encode(MultichainMessage({calls: calls})));
+
         vm.recordLogs();
 
         vm.prank(admin);
@@ -533,7 +542,9 @@ abstract contract WormholeIntegrationTest is Test {
         target.setRevert(false);
 
         vm.expectEmit(address(receiverHub));
-        emit IReceiverHub.CallsReceived(bob, IWormholeCalls.wormholeCall.selector, address(decoder));
+        emit IReceiverHub.MultichainMessageReceived(
+            IWormholeCalls.wormholeCall.selector, messageHash, bob, address(decoder)
+        );
 
         // Anyone can submit it again, for as long as it has not timed out.
         vm.prank(bob);
@@ -1072,8 +1083,11 @@ contract WormholeMultichainTest is Test {
 
         for (uint256 i; i < 2; i++) {
             vm.expectEmit(address(senderHub));
-            emit ISenderHub.SendMultichainAction(
-                remotes[i].chainId, MAINNET_WORMHOLE, address(encoder)
+            emit ISenderHub.MultichainMessageSent(
+                remotes[i].chainId,
+                MAINNET_WORMHOLE,
+                keccak256(abi.encode(MultichainMessage({calls: actions[i].calls}))),
+                address(encoder)
             );
         }
 
@@ -1102,8 +1116,11 @@ contract WormholeMultichainTest is Test {
             bytes memory encodedVM = WormholeRelayer.sign(messages[i], remotes[i].wormhole);
 
             vm.expectEmit(address(remotes[i].receiverHub));
-            emit IReceiverHub.CallsReceived(
-                address(this), IWormholeCalls.wormholeCall.selector, address(remotes[i].decoder)
+            emit IReceiverHub.MultichainMessageReceived(
+                IWormholeCalls.wormholeCall.selector,
+                keccak256(abi.encode(MultichainMessage({calls: actions[i].calls}))),
+                address(this),
+                address(remotes[i].decoder)
             );
 
             (bool success,) = WormholeRelayer.relay(address(remotes[i].receiverHub), encodedVM);

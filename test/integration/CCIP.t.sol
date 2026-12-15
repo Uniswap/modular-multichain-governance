@@ -237,6 +237,9 @@ abstract contract CCIPIntegrationTest is Test {
         MultichainAction[] memory actions = new MultichainAction[](1);
         actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: calls});
 
+        // Expect the Sender Hub and the Receiver Hub to log the same hash for the message.
+        bytes32 messageHash = keccak256(abi.encode(MultichainMessage({calls: calls})));
+
         EVM2AnyMessage memory sent = EVM2AnyMessage({
             receiver: abi.encode(address(receiverHub)),
             data: abi.encode(MultichainMessage({calls: calls})),
@@ -257,7 +260,9 @@ abstract contract CCIPIntegrationTest is Test {
         );
 
         vm.expectEmit(address(senderHub));
-        emit ISenderHub.SendMultichainAction(L2_CHAIN_ID, MAINNET_ROUTER, address(encoder));
+        emit ISenderHub.MultichainMessageSent(
+            L2_CHAIN_ID, MAINNET_ROUTER, messageHash, address(encoder)
+        );
 
         vm.prank(admin);
         senderHub.sendMultichainActions{value: fee}(actions);
@@ -307,8 +312,8 @@ abstract contract CCIPIntegrationTest is Test {
         vm.expectCall(address(target), 0, CALL_DATA, 1);
 
         vm.expectEmit(address(receiverHub));
-        emit IReceiverHub.CallsReceived(
-            L2_ROUTER, IAny2EVMMessageReceiver.ccipReceive.selector, address(decoder)
+        emit IReceiverHub.MultichainMessageReceived(
+            IAny2EVMMessageReceiver.ccipReceive.selector, messageHash, L2_ROUTER, address(decoder)
         );
 
         vm.expectEmit(L2_ROUTER);
@@ -789,6 +794,8 @@ abstract contract CCIPIntegrationTest is Test {
         MultichainAction[] memory actions = new MultichainAction[](1);
         actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: calls});
 
+        bytes32 messageHash = keccak256(abi.encode(MultichainMessage({calls: calls})));
+
         uint256 fee =
             encoder.encode(
                 actions[0].chainId,
@@ -852,8 +859,8 @@ abstract contract CCIPIntegrationTest is Test {
         target.setRevert(false);
 
         vm.expectEmit(address(receiverHub));
-        emit IReceiverHub.CallsReceived(
-            L2_ROUTER, IAny2EVMMessageReceiver.ccipReceive.selector, address(decoder)
+        emit IReceiverHub.MultichainMessageReceived(
+            IAny2EVMMessageReceiver.ccipReceive.selector, messageHash, L2_ROUTER, address(decoder)
         );
 
         vm.expectEmit(offRamp);
@@ -1671,8 +1678,11 @@ contract CCIPMultichainTest is Test {
 
         for (uint256 i; i < 2; i++) {
             vm.expectEmit(address(senderHub));
-            emit ISenderHub.SendMultichainAction(
-                remotes[i].chainId, MAINNET_ROUTER, address(encoder)
+            emit ISenderHub.MultichainMessageSent(
+                remotes[i].chainId,
+                MAINNET_ROUTER,
+                keccak256(abi.encode(MultichainMessage({calls: actions[i].calls}))),
+                address(encoder)
             );
         }
 
@@ -1701,9 +1711,10 @@ contract CCIPMultichainTest is Test {
             CCIPRelayer.Attestation memory attestation = CCIPRelayer.attest(messages[i]);
 
             vm.expectEmit(address(remotes[i].receiverHub));
-            emit IReceiverHub.CallsReceived(
-                remotes[i].router,
+            emit IReceiverHub.MultichainMessageReceived(
                 IAny2EVMMessageReceiver.ccipReceive.selector,
+                keccak256(abi.encode(MultichainMessage({calls: actions[i].calls}))),
+                remotes[i].router,
                 address(remotes[i].decoder)
             );
 

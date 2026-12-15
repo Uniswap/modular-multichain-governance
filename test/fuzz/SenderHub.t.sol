@@ -224,6 +224,49 @@ contract SenderHubFuzzTest is Test {
         );
     }
 
+    function testFuzzSendMultichainActionsMessageHash(
+        uint256 chainId,
+        uint256 callCount,
+        bytes calldata data
+    ) public {
+        callCount = bound(callCount, 0, 8);
+
+        vm.prank(admin);
+        SenderHub senderHub = new SenderHub();
+
+        MockEncoder encoder = new MockEncoder();
+        MockTarget bridge = new MockTarget();
+
+        vm.prank(admin);
+        senderHub.setEncoder(chainId, address(encoder));
+
+        vm.prank(admin);
+        senderHub.setReceiverHub(chainId, fixedReceiverHub);
+
+        Call[] memory bridgeCalls = new Call[](1);
+        bridgeCalls[0] = Call({target: address(bridge), value: 0, data: data});
+        encoder.setReturnCalls(bridgeCalls);
+
+        MultichainAction[] memory actions = new MultichainAction[](1);
+        actions[0].chainId = chainId;
+        actions[0].calls = new Call[](callCount);
+        for (uint256 i; i < callCount; i++) {
+            actions[0].calls[i] =
+                Call({target: vm.addr(i + 1), value: 0, data: abi.encodePacked(data, i)});
+        }
+
+        vm.expectEmit(address(senderHub));
+        emit ISenderHub.MultichainMessageSent(
+            chainId,
+            address(bridge),
+            keccak256(abi.encode(MultichainMessage({calls: actions[0].calls}))),
+            address(encoder)
+        );
+
+        vm.prank(admin);
+        senderHub.sendMultichainActions(actions);
+    }
+
     function testFuzzSendMultichainActionsSumsCallValues(
         uint256 callCount,
         uint256[8] calldata callValues

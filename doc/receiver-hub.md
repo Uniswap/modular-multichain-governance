@@ -42,7 +42,8 @@ and open to any caller. For each message it:
    encoded `MultichainMessage`, whose `calls` are a list of `Call`s (`target`, `value`, `data`).
 3. Makes each call in order with its value, and reverts with `CallFail(target, revertData)` if one
    fails.
-4. Emits `CallsReceived(caller, selector, decoder)` once, after the last call.
+4. Emits `MultichainMessageReceived(selector, messageHash, caller, decoder)` once, after the last
+   call, where `messageHash` is `keccak256` of the encoded `MultichainMessage`.
 
 The hub dispatches on the selector and not on the caller, because some bridges let anyone relay a
 message. It checks nothing about the message itself. It hands the caller and the full calldata to

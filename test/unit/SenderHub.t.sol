@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 pragma solidity ^0.8.37;
 
-import {Test, stdError} from "lib/forge-std/src/Test.sol";
+import {Test, Vm, stdError} from "lib/forge-std/src/Test.sol";
 import {Owned} from "lib/solmate/src/auth/Owned.sol";
 import {SenderHub} from "src/SenderHub.sol";
 import {ISenderHub} from "src/interfaces/ISenderHub.sol";
@@ -165,8 +165,12 @@ contract SenderHubTest is Test {
         actions[0].calls = new Call[](1);
         actions[0].calls[0] = Call({target: actionTarget, value: BRIDGE_VALUE, data: ACTION_DATA});
 
+        bytes32 messageHash = keccak256(abi.encode(MultichainMessage({calls: actions[0].calls})));
+
         vm.expectEmit(address(senderHub));
-        emit ISenderHub.SendMultichainAction(CHAIN_ID, address(bridge), address(encoder));
+        emit ISenderHub.MultichainMessageSent(
+            CHAIN_ID, address(bridge), messageHash, address(encoder)
+        );
 
         vm.prank(admin);
         senderHub.sendMultichainActions{value: BRIDGE_VALUE}(actions);
@@ -205,6 +209,39 @@ contract SenderHubTest is Test {
             encoder.lastMultichainMessage(),
             abi.encode(MultichainMessage({calls: actions[0].calls}))
         );
+    }
+
+    function testSendMultichainActionsEmitsMessageHash() public {
+        vm.prank(admin);
+        senderHub.setEncoder(CHAIN_ID, address(encoder));
+
+        vm.prank(admin);
+        senderHub.setReceiverHub(CHAIN_ID, receiverHub);
+
+        Call[] memory bridgeCalls = new Call[](1);
+        bridgeCalls[0] = Call({target: address(bridge), value: 0, data: BRIDGE_DATA});
+        encoder.setReturnCalls(bridgeCalls);
+
+        MultichainAction[] memory actions = new MultichainAction[](1);
+        actions[0].chainId = CHAIN_ID;
+        actions[0].calls = new Call[](2);
+        actions[0].calls[0] = Call({target: actionTarget, value: 0, data: FIRST_DATA});
+        actions[0].calls[1] = Call({target: actionTarget, value: 0, data: SECOND_DATA});
+
+        vm.recordLogs();
+
+        vm.prank(admin);
+        senderHub.sendMultichainActions(actions);
+
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+
+        assertEq(logs.length, 1);
+        assertEq(logs[0].topics.length, 4);
+        assertEq(logs[0].topics[0], ISenderHub.MultichainMessageSent.selector);
+        assertEq(logs[0].topics[1], bytes32(CHAIN_ID));
+        assertEq(logs[0].topics[2], bytes32(uint256(uint160(address(bridge)))));
+        assertEq(logs[0].topics[3], keccak256(encoder.lastMultichainMessage()));
+        assertEq(logs[0].data, abi.encode(address(encoder)));
     }
 
     function testSendMultichainActionsSumsCallValues() public {
@@ -340,12 +377,20 @@ contract SenderHubTest is Test {
         actions[0].chainId = CHAIN_ID;
         actions[0].calls = new Call[](0);
 
+        bytes32 messageHash = keccak256(abi.encode(MultichainMessage({calls: actions[0].calls})));
+
         vm.expectEmit(address(senderHub));
-        emit ISenderHub.SendMultichainAction(CHAIN_ID, address(bridge), address(encoder));
+        emit ISenderHub.MultichainMessageSent(
+            CHAIN_ID, address(bridge), messageHash, address(encoder)
+        );
         vm.expectEmit(address(senderHub));
-        emit ISenderHub.SendMultichainAction(CHAIN_ID, address(bridge), address(encoder));
+        emit ISenderHub.MultichainMessageSent(
+            CHAIN_ID, address(bridge), messageHash, address(encoder)
+        );
         vm.expectEmit(address(senderHub));
-        emit ISenderHub.SendMultichainAction(CHAIN_ID, address(bridge), address(encoder));
+        emit ISenderHub.MultichainMessageSent(
+            CHAIN_ID, address(bridge), messageHash, address(encoder)
+        );
 
         vm.prank(admin);
         senderHub.sendMultichainActions{value: 3 * BRIDGE_VALUE}(actions);
@@ -400,11 +445,26 @@ contract SenderHubTest is Test {
         actions[2].calls = new Call[](0);
 
         vm.expectEmit(address(senderHub));
-        emit ISenderHub.SendMultichainAction(CHAIN_ID, address(bridge), address(encoder));
+        emit ISenderHub.MultichainMessageSent(
+            CHAIN_ID,
+            address(bridge),
+            keccak256(abi.encode(MultichainMessage({calls: actions[0].calls}))),
+            address(encoder)
+        );
         vm.expectEmit(address(senderHub));
-        emit ISenderHub.SendMultichainAction(OTHER_CHAIN_ID, address(bridgeB), address(encoderB));
+        emit ISenderHub.MultichainMessageSent(
+            OTHER_CHAIN_ID,
+            address(bridgeB),
+            keccak256(abi.encode(MultichainMessage({calls: actions[1].calls}))),
+            address(encoderB)
+        );
         vm.expectEmit(address(senderHub));
-        emit ISenderHub.SendMultichainAction(THIRD_CHAIN_ID, address(bridgeC), address(encoderC));
+        emit ISenderHub.MultichainMessageSent(
+            THIRD_CHAIN_ID,
+            address(bridgeC),
+            keccak256(abi.encode(MultichainMessage({calls: actions[2].calls}))),
+            address(encoderC)
+        );
 
         vm.prank(admin);
         senderHub.sendMultichainActions(actions);
@@ -494,10 +554,16 @@ contract SenderHubTest is Test {
         actions[1].chainId = CHAIN_ID;
         actions[1].calls = new Call[](0);
 
+        bytes32 messageHash = keccak256(abi.encode(MultichainMessage({calls: actions[0].calls})));
+
         vm.expectEmit(address(senderHub));
-        emit ISenderHub.SendMultichainAction(CHAIN_ID, address(bridge), address(encoder));
+        emit ISenderHub.MultichainMessageSent(
+            CHAIN_ID, address(bridge), messageHash, address(encoder)
+        );
         vm.expectEmit(address(senderHub));
-        emit ISenderHub.SendMultichainAction(CHAIN_ID, address(bridge), address(encoder));
+        emit ISenderHub.MultichainMessageSent(
+            CHAIN_ID, address(bridge), messageHash, address(encoder)
+        );
 
         vm.prank(admin);
         senderHub.sendMultichainActions(actions);

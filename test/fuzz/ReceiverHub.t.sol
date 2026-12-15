@@ -5,6 +5,7 @@ import {Test} from "lib/forge-std/src/Test.sol";
 import {ReceiverHub} from "src/ReceiverHub.sol";
 import {IReceiverHub} from "src/interfaces/IReceiverHub.sol";
 import {Call} from "src/types/Call.sol";
+import {MultichainMessage} from "src/types/MultichainMessage.sol";
 import {MockDecoder} from "test/mocks/MockDecoder.sol";
 import {MockTarget} from "test/mocks/MockTarget.sol";
 
@@ -127,7 +128,12 @@ contract ReceiverHubFuzzTest is Test {
         bytes memory payload = abi.encodePacked(selector, suffix);
 
         vm.expectEmit(address(receiverHub));
-        emit IReceiverHub.CallsReceived(caller, selector, address(decoder));
+        emit IReceiverHub.MultichainMessageReceived(
+            selector,
+            keccak256(abi.encode(MultichainMessage({calls: calls}))),
+            caller,
+            address(decoder)
+        );
 
         vm.prank(caller);
         (bool success,) = address(receiverHub).call(payload);

@@ -47,15 +47,21 @@ contract SenderHub is Owned(msg.sender), ISenderHub {
             require(encoder != address(0x00), EncoderNotSet(chainId));
 
             // Encode the message and sum its call values once, so encoders never read the calls.
-            Call[] calldata calls = actions[i].calls;
-            uint256 value = 0; // avoid uninitialized-local lint warning
-            for (uint256 j; j < calls.length; j++) {
-                value += calls[j].value;
-            }
-            bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
+            // Scope the message's locals to this block, so the bridge calls below fit the stack.
+            bytes32 messageHash;
+            Call[] memory bridgeCalls;
+            {
+                Call[] calldata calls = actions[i].calls;
+                uint256 value = 0; // avoid uninitialized-local lint warning
+                for (uint256 j; j < calls.length; j++) {
+                    value += calls[j].value;
+                }
+                bytes memory multichainMessage = abi.encode(MultichainMessage({calls: calls}));
+                messageHash = keccak256(multichainMessage);
 
-            Call[] memory bridgeCalls =
-                IEncoder(encoder).encode(chainId, receiverHubs[chainId], value, multichainMessage);
+                bridgeCalls = IEncoder(encoder)
+                    .encode(chainId, receiverHubs[chainId], value, multichainMessage);
+            }
 
             // The array may hold more than one bridge call if the encoder is a composite encoder.
             for (uint256 j; j < bridgeCalls.length; j++) {
@@ -67,7 +73,7 @@ contract SenderHub is Owned(msg.sender), ISenderHub {
 
                 require(success, CallFail(bridge, returnedData));
 
-                emit SendMultichainAction(chainId, bridge, encoder);
+                emit MultichainMessageSent(chainId, bridge, messageHash, encoder);
             }
         }
     }

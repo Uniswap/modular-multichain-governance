@@ -22,12 +22,17 @@ interface IReceiverHub {
     /// @param support True if the interface is supported.
     event SetSupportsInterface(bytes4 indexed interfaceId, bool support);
 
-    /// @notice Logged when a call is received.
-    /// @dev The `caller` MAY NOT be a bridge. The `selector` is what dispatches the `decoder`.
+    /// @notice Logged when a multichain message is received.
+    /// @dev `decoder` is not indexed, since it is `decoders(selector)` when the hub dispatched
+    ///      the message. The `caller` MAY NOT be a bridge.
+    /// @param selector Calldata selector, which dispatches the `decoder`.
+    /// @param messageHash Hash of the encoded `MultichainMessage`, which the `SenderHub` logged
+    ///        when it sent the message.
     /// @param caller Caller, which may be a bridge contract or a relayer account.
-    /// @param selector Calldata selector.
     /// @param decoder Decoder module used to decode the message.
-    event CallsReceived(address indexed caller, bytes4 indexed selector, address indexed decoder);
+    event MultichainMessageReceived(
+        bytes4 indexed selector, bytes32 indexed messageHash, address caller, address decoder
+    );
 
     /// @notice Maps selectors to decoder modules.
     /// @param selector Selector to use in dispatching.
