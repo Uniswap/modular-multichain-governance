@@ -38,6 +38,13 @@ contract ReceiverHub is Owned(msg.sender), IReceiverHub {
     }
 
     /// @inheritdoc IReceiverHub
+    function withdraw(address recipient) public onlyOwner {
+        (bool success,) = recipient.call{value: address(this).balance}(new bytes(0));
+
+        require(success, WithdrawFail());
+    }
+
+    /// @inheritdoc IReceiverHub
     fallback() external payable {
         address decoder = decoders[msg.sig];
         require(address(decoder) != address(0x00), NoDecoderForSelector(msg.sig));

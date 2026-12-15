@@ -161,6 +161,11 @@ message is failed the `L2CrossDomainMessenger` holds its Ether, and a successful
 If the message is at or before its `deadline`, none is left on the `ReceiverHub` or on an alias. If
 the message is past its `deadline`, the `ReceiverHub` makes no calls and keeps all of the Ether.
 
+On a chain with a custom gas token, such as X Layer, whose native asset is OKB, the portal reverts
+on any deposit that carries Ether with `OptimismPortal_NotAllowedOnCGTMode()`. An action with call
+value to such a chain reverts the whole batch with `CallFail`. Actions without call value reach it
+as on any other chain.
+
 ### Sequencing, Replay Protection and Expiry
 
 - **Sequencing.** Deposits run on L2 in the order they were made on L1, and each `MultichainAction`

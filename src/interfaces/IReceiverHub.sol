@@ -19,6 +19,9 @@ interface IReceiverHub {
     /// @param receiverHub Receiver Hub the message targets.
     error NotToReceiverHub(address receiverHub);
 
+    /// @notice Thrown when the recipient does not accept the native asset withdrawn.
+    error WithdrawFail();
+
     /// @notice Its selector is emitted as the `MultichainMessageReceived.disposition` topic when
     ///         the hub received the message after its deadline and made no calls.
     /// @dev Not thrown.
@@ -77,6 +80,10 @@ interface IReceiverHub {
     /// @param interfaceId Interface ID to set.
     /// @param support True if the interface is supported.
     function setSupportsInterface(bytes4 interfaceId, bool support) external;
+
+    /// @notice Sends the hub's whole balance of this chain's native asset to `recipient`.
+    /// @param recipient Account that receives the balance.
+    function withdraw(address recipient) external;
 
     /// @notice Captures bridge messages and dispatches a decoder.
     fallback() external payable;

@@ -108,6 +108,10 @@ Each Orbit chain has its own `Inbox` on Ethereum, and a ticket sent to it reache
 The encoder's owner maps each EIP-155 chain ID to its `Inbox` with `setInbox`. The encoder cannot
 check that an `Inbox` belongs to the chain ID it is set under.
 
+An Orbit chain with a custom gas token takes tickets through an `ERC20Inbox`, whose
+`createRetryableTicket` is not payable and takes an extra fee argument. The encoder encodes only the
+`Inbox` call, so it does not support those chains.
+
 ### Fees
 
 A ticket pays two fees, both in Ether and both on L1 send.

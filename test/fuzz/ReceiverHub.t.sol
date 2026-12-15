@@ -342,4 +342,44 @@ contract ReceiverHubFuzzTest is Test {
         assertEq(address(receiverHub).balance, value);
         assertEq(vm.getRecordedLogs().length, 0);
     }
+
+    function testFuzzWithdraw(
+        address owner,
+        address caller,
+        bool callerIsOwner,
+        address recipient,
+        uint256 balance
+    ) public {
+        if (callerIsOwner) caller = owner;
+        else if (caller == owner) caller = address(uint160(caller) ^ 1);
+
+        vm.assume(owner != VM_ADDRESS && caller != VM_ADDRESS);
+        vm.assume(recipient.code.length == 0);
+        assumeNotPrecompile(recipient);
+
+        balance = bound(balance, 0, 100 ether);
+
+        vm.prank(owner);
+        ReceiverHub receiverHub = new ReceiverHub();
+
+        vm.assume(recipient != address(receiverHub));
+
+        vm.deal(address(receiverHub), balance);
+        uint256 recipientBalanceBefore = recipient.balance;
+
+        if (caller == owner) {
+            vm.prank(caller);
+            receiverHub.withdraw(recipient);
+
+            assertEq(address(receiverHub).balance, 0);
+            assertEq(recipient.balance, recipientBalanceBefore + balance);
+        } else {
+            vm.prank(caller);
+            vm.expectRevert("UNAUTHORIZED");
+            receiverHub.withdraw(recipient);
+
+            assertEq(address(receiverHub).balance, balance);
+            assertEq(recipient.balance, recipientBalanceBefore);
+        }
+    }
 }

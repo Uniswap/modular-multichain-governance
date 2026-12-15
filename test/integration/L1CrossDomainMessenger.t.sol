@@ -392,6 +392,77 @@ abstract contract L1CrossDomainMessengerIntegrationTest is Test {
         assertEq(L2_MESSENGER.balance, messengerBalanceBefore);
     }
 
+    function testRelayExpiredThenWithdraw() public {
+        vm.selectFork(l2Fork);
+
+        // Make the Receiver Hub its own owner, so only a message can call its `withdraw`.
+        vm.prank(remoteAdmin);
+        receiverHub.transferOwnership(address(receiverHub));
+
+        vm.selectFork(l1Fork);
+
+        Call[] memory expiredCalls = new Call[](1);
+        expiredCalls[0] = Call({target: address(target), value: FIRST_VALUE, data: FIRST_DATA});
+
+        MultichainAction[] memory actions = new MultichainAction[](1);
+        actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: expiredCalls});
+
+        vm.recordLogs();
+
+        vm.prank(admin);
+        senderHub.sendMultichainActions{value: FIRST_VALUE}(actions);
+
+        OpStackRelayer.Deposit[] memory expiredDeposits =
+            OpStackRelayer.deposits(vm.getRecordedLogs(), PORTAL);
+
+        assertEq(expiredDeposits.length, 1);
+
+        // Send the withdrawal after the first message's deadline, so it carries a later deadline.
+        vm.warp(deadline + 1);
+
+        Call[] memory withdrawCalls = new Call[](1);
+        withdrawCalls[0] = Call({
+            target: address(receiverHub),
+            value: 0,
+            data: abi.encodeCall(IReceiverHub.withdraw, (recipient))
+        });
+
+        actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: withdrawCalls});
+
+        vm.recordLogs();
+
+        vm.prank(admin);
+        senderHub.sendMultichainActions(actions);
+
+        OpStackRelayer.Deposit[] memory withdrawDeposits =
+            OpStackRelayer.deposits(vm.getRecordedLogs(), PORTAL);
+
+        assertEq(withdrawDeposits.length, 1);
+
+        vm.selectFork(l2Fork);
+
+        // Relay both deposits after the first message's deadline, on the remote chain's clock.
+        vm.warp(deadline + 1);
+
+        uint256 recipientBalanceBefore = recipient.balance;
+
+        (bool expiredSuccess,) = OpStackRelayer.relay(expiredDeposits[0]);
+
+        // Assert the Receiver Hub made none of the first message's calls and kept its Ether.
+        assertTrue(expiredSuccess);
+        assertEq(target.callCount(), 0);
+        assertEq(address(receiverHub).balance, FIRST_VALUE);
+
+        (bool withdrawSuccess,) = OpStackRelayer.relay(withdrawDeposits[0]);
+
+        // Assert the Receiver Hub called its own `withdraw` as its owner and sent the Ether to the
+        // recipient.
+        assertTrue(withdrawSuccess);
+        assertTrue(L2.successfulMessages(keccak256(withdrawDeposits[0].data)));
+        assertEq(address(receiverHub).balance, 0);
+        assertEq(recipient.balance, recipientBalanceBefore + FIRST_VALUE);
+    }
+
     function testSendProtocolCall() public {
         IPoolManager poolManager = IPoolManager(POOL_MANAGER);
 

@@ -1136,4 +1136,76 @@ contract ReceiverHubTest is Test {
         assertEq(address(receiverHub).balance, 0);
         assertEq(vm.getRecordedLogs().length, 0);
     }
+
+    function testWithdraw() public {
+        vm.deal(address(receiverHub), CALL_VALUE);
+
+        vm.prank(admin);
+        receiverHub.withdraw(address(target));
+
+        assertEq(address(receiverHub).balance, 0);
+        assertEq(address(target).balance, CALL_VALUE);
+        assertEq(target.callCount(), 1);
+        assertEq(target.lastValue(), CALL_VALUE);
+        assertEq(target.lastData(), "");
+    }
+
+    function testWithdrawNotOwner() public {
+        vm.deal(address(receiverHub), CALL_VALUE);
+
+        vm.prank(bob);
+        vm.expectRevert("UNAUTHORIZED");
+        receiverHub.withdraw(bob);
+
+        assertEq(address(receiverHub).balance, CALL_VALUE);
+        assertEq(bob.balance, 0);
+    }
+
+    function testWithdrawRecipientRejects() public {
+        vm.deal(address(receiverHub), CALL_VALUE);
+
+        vm.prank(admin);
+        vm.expectRevert(IReceiverHub.WithdrawFail.selector);
+        receiverHub.withdraw(address(decoder));
+
+        assertEq(address(receiverHub).balance, CALL_VALUE);
+        assertEq(address(decoder).balance, 0);
+    }
+
+    function testWithdrawZeroBalance() public {
+        vm.prank(admin);
+        receiverHub.withdraw(address(target));
+
+        assertEq(address(receiverHub).balance, 0);
+        assertEq(target.callCount(), 1);
+        assertEq(target.lastValue(), 0);
+    }
+
+    function testWithdrawThroughMessage() public {
+        vm.prank(admin);
+        receiverHub.setDecoder(DECODER_SELECTOR, address(decoder));
+
+        vm.prank(admin);
+        receiverHub.transferOwnership(address(receiverHub));
+
+        vm.deal(address(receiverHub), CALL_VALUE);
+
+        Call[] memory calls = new Call[](1);
+        calls[0] = Call({
+            target: address(receiverHub),
+            value: 0,
+            data: abi.encodeCall(IReceiverHub.withdraw, (address(target)))
+        });
+        decoder.setReturnCalls(calls);
+
+        vm.prank(relayer);
+        (bool success,) = address(receiverHub).call(DISPATCH_CALLDATA);
+
+        assertTrue(success);
+        assertEq(receiverHub.owner(), address(receiverHub));
+        assertEq(address(receiverHub).balance, 0);
+        assertEq(address(target).balance, CALL_VALUE);
+        assertEq(target.callCount(), 1);
+        assertEq(target.lastValue(), CALL_VALUE);
+    }
 }

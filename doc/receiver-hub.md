@@ -100,14 +100,18 @@ never throws `Expired`.
 
 Call values are paid from the hub's Ether balance. That is the Ether delivered with the message,
 which only Arbitrum Orbit and the OP Stack carry, plus anything the hub already holds. The hub does
-not compare `msg.value` to what the calls spend, so any excess stays in the hub, where a later
-message can spend it. A call the balance cannot cover fails, and the message reverts with
-`CallFail`. The Ether delivered with a message past its deadline stays in the hub.
+not compare `msg.value` to what the calls spend. A call the balance cannot cover fails, and the
+message reverts with `CallFail`. The Ether delivered with a message past its deadline stays in the
+hub.
 
 The hub also has a `receive` function, so anyone can fund it with a plain transfer.
 
-There is no `withdraw`. Ether leaves the hub only as the value of a decoded call, so governance
-takes it out by sending an action with a call that carries it.
+The `SenderHub` sends exactly the sum of a message's call values, so a message's calls never need
+Ether the hub already holds. Governance takes that Ether out with `withdraw(recipient)`, which sends
+the hub's whole balance to `recipient`. It is owner-only and reverts with `WithdrawFail` if the
+recipient does not accept it. When the hub is its own owner, governance calls it with an action
+whose call targets the hub. On a chain whose native asset is not Ether, such as X Layer, `withdraw`
+sends that asset.
 
 ## Notes
 
@@ -116,8 +120,8 @@ takes it out by sending an action with a call that carries it.
 - A decoder's revert passes through with the decoder's own error. Only a failed call is wrapped in
   `CallFail`.
 - The hub's own functions take precedence over the `fallback`. A decoder set under the selector of
-  `owner`, `transferOwnership`, `decoders`, `supportsInterface`, `setDecoder` or
-  `setSupportsInterface` is never reached.
+  `owner`, `transferOwnership`, `decoders`, `supportsInterface`, `setDecoder`,
+  `setSupportsInterface` or `withdraw` is never reached.
 - Calldata of one to three bytes is dispatched on those bytes padded with zeros. Empty calldata
   goes to `receive` and never reaches a decoder.
 - `setDecoder` does not check that the decoder is a contract. A message under a selector whose
