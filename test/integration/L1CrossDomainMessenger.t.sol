@@ -61,8 +61,8 @@ address constant UNICHAIN_POOL_MANAGER = 0x1F98400000000000000000000000000000000
 ///      deposit's calldata is the `relayMessage` call itself, so its hash is the message hash and
 ///      calling the messenger with it again is the replay.
 abstract contract L1CrossDomainMessengerIntegrationTest is Test {
-    uint256 internal constant MIN_MESSAGE_TIMEOUT = 7 days;
-    uint256 internal constant MESSAGE_TIMEOUT = 14 days;
+    uint48 internal constant MIN_MESSAGE_TIMEOUT = 7 days;
+    uint48 internal constant MESSAGE_TIMEOUT = 14 days;
 
     uint256 internal deadline;
     SenderHub internal senderHub;
@@ -973,8 +973,8 @@ contract L1CrossDomainMessengerUnichainTest is
 /// @notice Sends one batch of multichain actions to every OP Stack chain at once and relays each
 ///         chain's deposit to its own fork.
 contract L1CrossDomainMessengerMultichainTest is Test {
-    uint256 internal constant MIN_MESSAGE_TIMEOUT = 7 days;
-    uint256 internal constant MESSAGE_TIMEOUT = 14 days;
+    uint48 internal constant MIN_MESSAGE_TIMEOUT = 7 days;
+    uint48 internal constant MESSAGE_TIMEOUT = 14 days;
 
     uint256 internal deadline;
 

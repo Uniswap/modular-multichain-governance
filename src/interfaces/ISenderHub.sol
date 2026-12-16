@@ -53,16 +53,45 @@ interface ISenderHub {
 
     /// @notice Logged when the message timeout is set.
     /// @param messageTimeout Message timeout, in seconds.
-    event SetMessageTimeout(uint256 messageTimeout);
+    /// @param messageLifetimeZeroAt Value of `messageLifetimeZeroAt` the hub set with the timeout.
+    event SetMessageTimeout(uint48 messageTimeout, uint48 messageLifetimeZeroAt);
 
     /// @notice Lowest message timeout the hub accepts, set at deployment.
     /// @return Minimum message timeout, in seconds.
-    function MIN_MESSAGE_TIMEOUT() external view returns (uint256);
+    function MIN_MESSAGE_TIMEOUT() external view returns (uint48);
 
-    /// @notice Time after sending that a message stays executable.
-    /// @dev Each message's deadline is the timestamp it was sent at plus the timeout at that time.
+    /// @notice Shortest time after sending that a message stays executable.
+    /// @dev `deadlineAt` gives a message at least this long. A message sent while a decrease to the
+    ///      timeout takes effect gets longer. See `messageLifetimeZeroAt`.
     /// @return Message timeout, in seconds.
-    function messageTimeout() external view returns (uint256);
+    function messageTimeout() external view returns (uint48);
+
+    /// @notice Value that makes a decrease to the timeout take effect gradually.
+    /// @dev `deadlineAt(t)` returns the later of `t + messageTimeout` and
+    ///      `(t + 3 * messageLifetimeZeroAt) / 4`. The second value rises a quarter of a second
+    ///      for each second of send time, so after a decrease, lifetimes shrink by 3/4 of a second
+    ///      per second until they reach the new timeout. That keeps a message sent after a
+    ///      decrease from getting an earlier deadline than one sent before it.
+    ///
+    ///      When the owner changes the timeout, the hub sets this value so that, at that moment,
+    ///      the second value equals the deadline a message would have gotten before the change.
+    ///      The name says what the value is: the time at which the second value would give a
+    ///      message no time left.
+    ///
+    ///      For example, if the owner decreases the timeout from 30 days to 14 days on day 0, this
+    ///      value is day 40. A message sent on day 4 gets day 31, and from day 21 and 8 hours on
+    ///      every message gets 14 days.
+    /// @return Timestamp, in seconds.
+    function messageLifetimeZeroAt() external view returns (uint48);
+
+    /// @notice Gives the deadline a message sent at `sendTime` gets, if the owner does not change
+    ///         the timeout before then.
+    /// @dev Returns the later of `sendTime + messageTimeout` and
+    ///      `(sendTime + 3 * messageLifetimeZeroAt) / 4`. `sendMultichainActions` calls this with
+    ///      `block.timestamp`.
+    /// @param sendTime Timestamp the message is sent at.
+    /// @return Deadline, as a timestamp.
+    function deadlineAt(uint256 sendTime) external view returns (uint256);
 
     /// @notice Maps chain Id's to encoder modules.
     /// @param chainId Chain the encoder targets.
@@ -84,11 +113,12 @@ interface ISenderHub {
     /// @param receiverHub Receiver hub.
     function setReceiverHub(uint256 chainId, address receiverHub) external;
 
-    /// @notice Sets the message timeout for messages sent from then on.
+    /// @notice Sets the message timeout for messages sent from then on, and sets
+    ///         `messageLifetimeZeroAt` so no later message gets an earlier deadline.
     /// @dev Reverts with `InvalidMessageTimeout` if `newMessageTimeout` is below
     ///      `MIN_MESSAGE_TIMEOUT` or above 365 days.
     /// @param newMessageTimeout Message timeout, in seconds.
-    function setMessageTimeout(uint256 newMessageTimeout) external;
+    function setMessageTimeout(uint48 newMessageTimeout) external;
 
     /// @notice Sends the Ether balance to the owner.
     /// @dev The balance is what earlier sends were paid in excess of what their bridge calls spent.

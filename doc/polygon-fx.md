@@ -133,11 +133,13 @@ tests' traces, in the replay where the first attempt fails.
 
 ### Sequencing, Replay Protection and Expiry
 
-- **Sequencing.** The `StateSender` numbers state syncs and the `StateReceiver` commits them in
-  that order, so two actions for Polygon are first attempted in the order they were sent. A failed
-  one does not hold up those after it and can be replayed at any time, so a later action may
-  execute first. Calls that depend on each other belong in one action, where they run in order and
-  atomically.
+- **Sequencing.** The `StateSender` numbers state syncs and the `StateReceiver` commits them in that
+  order, so two actions for Polygon are first attempted in the order they were sent. A failed one
+  does not hold up those after it and can be replayed at any time, so a later action may execute
+  first. Calls that depend on each other belong in one action, where they run in order and
+  atomically. If the `ReceiverHub` has made the calls of a message sent in a later block, an earlier
+  message that arrives after it makes no calls. The hub logs it `Stale` and succeeds, so the bridge
+  closes the message. See [Reverts and dispositions](./receiver-hub.md#reverts-and-dispositions).
 - **Replay.** A state sync is committed once, under its own id, and a failed one can be replayed
   only until a replay succeeds. Two identical actions in one batch are two state syncs, and both
   execute.

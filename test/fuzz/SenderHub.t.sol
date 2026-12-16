@@ -11,8 +11,8 @@ import {MockEncoder} from "test/mocks/MockEncoder.sol";
 import {MockTarget} from "test/mocks/MockTarget.sol";
 
 contract SenderHubFuzzTest is Test {
-    uint256 internal constant MIN_MESSAGE_TIMEOUT = 7 days;
-    uint256 internal constant MESSAGE_TIMEOUT = 14 days;
+    uint48 internal constant MIN_MESSAGE_TIMEOUT = 7 days;
+    uint48 internal constant MESSAGE_TIMEOUT = 14 days;
     address internal admin = vm.addr(100);
     address internal fixedReceiverHub = vm.addr(101);
 
@@ -85,8 +85,8 @@ contract SenderHubFuzzTest is Test {
     }
 
     function testFuzzConstructorMessageTimeout(
-        uint256 minMessageTimeout,
-        uint256 initialMessageTimeout
+        uint48 minMessageTimeout,
+        uint48 initialMessageTimeout
     ) public {
         vm.prank(admin);
         if (minMessageTimeout == 0) {
@@ -107,15 +107,15 @@ contract SenderHubFuzzTest is Test {
         address owner,
         address caller,
         bool callerIsOwner,
-        uint256 minMessageTimeout,
-        uint256 newMessageTimeout
+        uint48 minMessageTimeout,
+        uint48 newMessageTimeout
     ) public {
         if (callerIsOwner) caller = owner;
         else if (caller == owner) caller = address(uint160(caller) ^ 1);
 
         vm.assume(owner != VM_ADDRESS && caller != VM_ADDRESS);
 
-        minMessageTimeout = bound(minMessageTimeout, 1, 365 days);
+        minMessageTimeout = uint48(bound(minMessageTimeout, 1, 365 days));
 
         vm.prank(owner);
         SenderHub senderHub = new SenderHub(minMessageTimeout, minMessageTimeout);
@@ -134,12 +134,56 @@ contract SenderHubFuzzTest is Test {
             assertEq(senderHub.messageTimeout(), minMessageTimeout);
         } else {
             vm.expectEmit(address(senderHub));
-            emit ISenderHub.SetMessageTimeout(newMessageTimeout);
+            emit ISenderHub.SetMessageTimeout(
+                newMessageTimeout,
+                uint48(block.timestamp + (4 * uint256(minMessageTimeout) + 2) / 3)
+            );
 
             vm.prank(caller);
             senderHub.setMessageTimeout(newMessageTimeout);
 
             assertEq(senderHub.messageTimeout(), newMessageTimeout);
+        }
+    }
+
+    function testFuzzDeadlineAtIncreases(
+        uint48 initialMessageTimeout,
+        uint32[8] calldata gaps,
+        bool[8] calldata changes,
+        uint48[8] calldata newMessageTimeouts
+    ) public {
+        initialMessageTimeout = uint48(bound(initialMessageTimeout, MIN_MESSAGE_TIMEOUT, 365 days));
+
+        uint256 timestamp = 1_800_000_000;
+        vm.warp(timestamp);
+
+        vm.prank(admin);
+        SenderHub senderHub = new SenderHub(MIN_MESSAGE_TIMEOUT, initialMessageTimeout);
+
+        uint256 previousDeadline = senderHub.deadlineAt(timestamp);
+
+        for (uint256 i; i < 8; i++) {
+            timestamp += bound(gaps[i], 6, 400 days);
+            vm.warp(timestamp);
+
+            if (changes[i]) {
+                uint48 newMessageTimeout =
+                    uint48(bound(newMessageTimeouts[i], MIN_MESSAGE_TIMEOUT, 365 days));
+
+                uint256 deadlineBefore = senderHub.deadlineAt(timestamp);
+
+                vm.prank(admin);
+                senderHub.setMessageTimeout(newMessageTimeout);
+
+                assertGe(senderHub.deadlineAt(timestamp), deadlineBefore);
+            }
+
+            uint256 deadline = senderHub.deadlineAt(timestamp);
+
+            assertGt(deadline, previousDeadline);
+            assertGe(deadline, timestamp + senderHub.messageTimeout());
+
+            previousDeadline = deadline;
         }
     }
 
@@ -273,7 +317,7 @@ contract SenderHubFuzzTest is Test {
         timestamp = bound(timestamp, 0, type(uint64).max);
 
         vm.prank(admin);
-        SenderHub senderHub = new SenderHub(MIN_MESSAGE_TIMEOUT, messageTimeout);
+        SenderHub senderHub = new SenderHub(MIN_MESSAGE_TIMEOUT, uint48(messageTimeout));
 
         MockEncoder encoder = new MockEncoder();
 

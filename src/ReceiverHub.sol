@@ -17,6 +17,9 @@ contract ReceiverHub is Owned(msg.sender), IReceiverHub {
     /// @inheritdoc IReceiverHub
     mapping(bytes4 interfaceId => bool) public supportsInterface;
 
+    /// @inheritdoc IReceiverHub
+    uint256 public latestCallsMadeDeadline;
+
     constructor() {
         // Declare ERC-165. Bridges that ask the receiver through ERC-165, such as CCIP, skip a
         // receiver that does not declare it.
@@ -64,6 +67,10 @@ contract ReceiverHub is Owned(msg.sender), IReceiverHub {
             // Succeed without making the calls once the message is past its deadline, so any call
             // value reaches this hub instead of staying in the bridge.
             disposition = Expired.selector;
+        } else if (decoded.deadline < latestCallsMadeDeadline) {
+            // Succeed without making the calls once this hub has made the calls of a message sent
+            // in a later block, so an older message never overwrites a newer one.
+            disposition = Stale.selector;
         } else if (!ready) {
             // Succeed without making the calls while the decoder says they must wait, so a later
             // call to this hub can make them.
@@ -71,6 +78,11 @@ contract ReceiverHub is Owned(msg.sender), IReceiverHub {
         }
 
         if (disposition == CallsMade.selector) {
+            // Record the deadline before making the calls, so a call that reenters this hub with
+            // an older message finds it stale. The checks above leave the deadline at or above
+            // the recorded one.
+            latestCallsMadeDeadline = decoded.deadline;
+
             Call[] memory calls = decoded.calls;
 
             for (uint256 i; i < calls.length; i++) {

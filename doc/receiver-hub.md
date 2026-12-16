@@ -43,9 +43,10 @@ and open to any caller. For each message it:
    and `ready`, whether the hub should make the calls now.
 3. Reverts with `NotToThisChain(chainId)` unless the message's `chainId` is `block.chainid`, then
    with `NotToReceiverHub(receiverHub)` unless its `receiverHub` is this hub.
-4. Makes each call in order with its value, and reverts with `CallFail(target, revertData)` if one
-   fails. It skips this step if `block.timestamp` is past the message's `deadline`, or if `ready`
-   is false.
+4. Records the message's `deadline` as `latestCallsMadeDeadline`, then makes each call in order
+   with its value, and reverts with `CallFail(target, revertData)` if one fails. It skips this step
+   if `block.timestamp` is past the message's `deadline`, if the `deadline` is earlier than
+   `latestCallsMadeDeadline`, or if `ready` is false.
 5. Emits `MultichainMessageReceived(selector, messageHash, disposition, caller, decoder)` once,
    where `messageHash` is `keccak256` of the encoded `MultichainMessage` and `disposition` says
    whether the hub made the calls. See [Reverts and dispositions](#reverts-and-dispositions).
@@ -55,12 +56,12 @@ message. It hands the caller and the full calldata to the decoder, and the decod
 proves the message came from the `SenderHub`. See
 [Authentication](./bridge-details.md#authentication).
 
-The hub itself checks where the message is going and whether it is past its deadline. The
-`SenderHub` binds each message to a
-chain and a `ReceiverHub`, and the hub reverts on a message bound to any other. This stops a
-Wormhole message, which anyone can relay to any chain, from running on the wrong chain. It also
-stops a message sent to a replaced hub from running on its replacement. The hub checks the chain
-first, since the same address on another chain can be a different contract.
+The hub itself checks where the message is going, whether it is past its deadline, and whether a
+newer message has run. The `SenderHub` binds each message to a chain and a `ReceiverHub`, and the
+hub reverts on a message bound to any other. This stops a Wormhole message, which anyone can relay
+to any chain, from running on the wrong chain. It also stops a message sent to a replaced hub from
+running on its replacement. The hub checks the chain first, since the same address on another chain
+can be a different contract.
 
 The hub makes the calls itself instead of leaving them to the decoder, so the caller every target
 sees is the `ReceiverHub`. That is the address that must hold the roles governance uses on the
@@ -85,11 +86,32 @@ an Arbitrum ticket's escrow until the ticket expires. Succeeding moves the Ether
 closes the message. The hub checks the destination before the deadline, so an expired message
 relayed to the wrong chain or hub still reverts.
 
+The hub also succeeds without making the calls when a message is stale: its `deadline` is earlier
+than `latestCallsMadeDeadline`, the deadline of the last message whose calls the hub made. A message
+sent in a later block always has a later deadline, so a stale message was sent before one that has
+already run. Running it could undo a newer decision with an older one. As with an expired message,
+succeeding closes the message and leaves its Ether on the hub.
+
+Actions sent in one `sendMultichainActions` call share a deadline, so they never make each other
+stale. Messages from different proposals can. On a bridge where anyone can relay, a relayer can
+deliver the newer message first, and the older one becomes stale. Governance then has to send the
+older message's calls again.
+
+The check does not cover two cases:
+
+- If one of a message's calls delivers a newer message to the hub, the newer message runs in the
+  middle, and the older message's remaining calls run after it.
+- A replacement `SenderHub` sets its own deadlines, which can be earlier than the old hub's. Old and
+  new messages can then run in the wrong order, or new ones can be stale. To avoid this, deploy the
+  replacement with a timeout at least as long as the old hub's current lifetime,
+  `deadlineAt(block.timestamp) - block.timestamp`, then decrease it.
+
 The hub also succeeds without making the calls when the decoder returns `ready` false. The decoder
 has accepted the message, but its calls wait for a later call to the hub. A revert would undo
-whatever the decoder recorded about the delivery, such as a count of the bridges that have
-delivered it. The hub checks the deadline before `ready`, so a message past its deadline logs
-`Expired` whatever the decoder returns. See [Pending messages](#pending-messages).
+whatever the decoder recorded about the delivery, such as a count of the bridges that have delivered
+it. The hub checks for `Expired` first, then `Stale`, then `Pending`, so a message that can never
+run logs `Expired` or `Stale`, whatever the decoder returns. See
+[Pending messages](#pending-messages).
 
 A successful message does not always mean the calls were made, so `MultichainMessageReceived`
 carries a `disposition`:
@@ -98,11 +120,12 @@ carries a `disposition`:
 | --------------------------- | --------------------------------------------------- |
 | `CallsMade.selector`        | Made every call                                     |
 | `bytes32(Expired.selector)` | Made no call, as the message was past its deadline  |
+| `bytes32(Stale.selector)`   | Made no call, as a message sent later had run       |
 | `bytes32(Pending.selector)` | Made no call, as the decoder returned `ready` false |
 
-`CallsMade` is an event, and `Expired` and `Pending` are errors, all declared in `IReceiverHub`, so
-the compiler derives each value and the ABI carries its name. The hub never logs `CallsMade` on its
-own and never throws `Expired` or `Pending`.
+`CallsMade` is an event, and `Expired`, `Stale` and `Pending` are errors, all declared in
+`IReceiverHub`, so the compiler derives each value and the ABI carries its name. The hub never logs
+`CallsMade` on its own and never throws `Expired`, `Stale` or `Pending`.
 
 ## Pending messages
 
@@ -125,10 +148,11 @@ chain that has not happened yet. None of the five bridge decoders does. It lets 
 
 Each case needs a later call to the hub for the same message: another bridge's delivery, or a call
 the decoder answers from its own storage. That call logs `Expired` if it comes after the message's
-`deadline`, so a decoder's delay must end by that `deadline`, which the `SenderHub` set from its
-`messageTimeout` when it sent the message. A decoder must return the whole message when it returns
-false, since the hub checks the message's chain and `ReceiverHub` first, and must revert on a
-message it does not accept.
+`deadline`, so a decoder's delay must end by that `deadline`, which the `SenderHub` set with
+`deadlineAt` when it sent the message. It logs `Stale` if the hub has already made the calls of a
+message sent in a later block. A decoder must return the whole message when it returns false, since
+the hub checks the message's chain and `ReceiverHub` first, and must revert on a message it does not
+accept.
 
 ## Ether
 

@@ -920,6 +920,316 @@ contract ReceiverHubTest is Test {
         assertEq(target.callCount(), 0);
     }
 
+    function testFallbackRecordsDeadline() public {
+        vm.prank(admin);
+        receiverHub.setDecoder(DECODER_SELECTOR, address(decoder));
+
+        decoder.setReturnMultichainMessage(_message(DEADLINE, CALL_DATA));
+
+        vm.prank(relayer);
+        (bool success,) = address(receiverHub).call(DISPATCH_CALLDATA);
+
+        assertTrue(success);
+        assertEq(receiverHub.latestCallsMadeDeadline(), DEADLINE);
+    }
+
+    function testFallbackStale() public {
+        vm.prank(admin);
+        receiverHub.setDecoder(DECODER_SELECTOR, address(decoder));
+
+        decoder.setReturnMultichainMessage(_message(DEADLINE, FIRST_DATA));
+
+        vm.prank(relayer);
+        (bool newerSuccess,) = address(receiverHub).call(DISPATCH_CALLDATA);
+
+        bytes memory olderMessage = _message(DEADLINE - 1, SECOND_DATA);
+        decoder.setReturnMultichainMessage(olderMessage);
+
+        vm.recordLogs();
+
+        vm.prank(relayer);
+        (bool olderSuccess, bytes memory returnData) = address(receiverHub).call(DISPATCH_CALLDATA);
+
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+
+        assertTrue(newerSuccess);
+        assertTrue(olderSuccess);
+        assertEq(returnData.length, 0);
+        assertEq(target.callCount(), 1);
+        assertEq(target.lastData(), FIRST_DATA);
+        assertEq(receiverHub.latestCallsMadeDeadline(), DEADLINE);
+        assertEq(logs.length, 1);
+        assertEq(logs[0].emitter, address(receiverHub));
+        assertEq(logs[0].topics.length, 4);
+        assertEq(logs[0].topics[0], IReceiverHub.MultichainMessageReceived.selector);
+        assertEq(logs[0].topics[1], bytes32(DECODER_SELECTOR));
+        assertEq(logs[0].topics[2], keccak256(olderMessage));
+        assertEq(logs[0].topics[3], bytes32(IReceiverHub.Stale.selector));
+        assertEq(logs[0].data, abi.encode(relayer, address(decoder)));
+    }
+
+    function testFallbackStaleKeepsValue() public {
+        vm.prank(admin);
+        receiverHub.setDecoder(DECODER_SELECTOR, address(decoder));
+
+        decoder.setReturnMultichainMessage(_message(DEADLINE, FIRST_DATA));
+
+        vm.prank(relayer);
+        (bool newerSuccess,) = address(receiverHub).call(DISPATCH_CALLDATA);
+
+        Call[] memory calls = new Call[](1);
+        calls[0] = Call({target: address(target), value: CALL_VALUE, data: SECOND_DATA});
+        decoder.setReturnMultichainMessage(
+            abi.encode(
+                MultichainMessage({
+                    chainId: block.chainid,
+                    receiverHub: address(receiverHub),
+                    deadline: DEADLINE - 1,
+                    calls: calls
+                })
+            )
+        );
+
+        vm.deal(relayer, CALL_VALUE);
+
+        vm.prank(relayer);
+        (bool olderSuccess,) = address(receiverHub).call{value: CALL_VALUE}(DISPATCH_CALLDATA);
+
+        assertTrue(newerSuccess);
+        assertTrue(olderSuccess);
+        assertEq(target.callCount(), 1);
+        assertEq(address(target).balance, 0);
+        assertEq(address(receiverHub).balance, CALL_VALUE);
+    }
+
+    function testFallbackSameDeadlineAfterCallsMade() public {
+        vm.prank(admin);
+        receiverHub.setDecoder(DECODER_SELECTOR, address(decoder));
+
+        decoder.setReturnMultichainMessage(_message(DEADLINE, FIRST_DATA));
+
+        vm.prank(relayer);
+        (bool firstSuccess,) = address(receiverHub).call(DISPATCH_CALLDATA);
+
+        decoder.setReturnMultichainMessage(_message(DEADLINE, SECOND_DATA));
+
+        vm.expectEmit(address(receiverHub));
+        emit IReceiverHub.MultichainMessageReceived(
+            DECODER_SELECTOR,
+            keccak256(_message(DEADLINE, SECOND_DATA)),
+            IReceiverHub.CallsMade.selector,
+            relayer,
+            address(decoder)
+        );
+
+        vm.prank(relayer);
+        (bool secondSuccess,) = address(receiverHub).call(DISPATCH_CALLDATA);
+
+        assertTrue(firstSuccess);
+        assertTrue(secondSuccess);
+        assertEq(target.callCount(), 2);
+        assertEq(target.dataAt(0), FIRST_DATA);
+        assertEq(target.dataAt(1), SECOND_DATA);
+    }
+
+    function testFallbackLaterDeadlineAfterCallsMade() public {
+        vm.prank(admin);
+        receiverHub.setDecoder(DECODER_SELECTOR, address(decoder));
+
+        decoder.setReturnMultichainMessage(_message(DEADLINE, FIRST_DATA));
+
+        vm.prank(relayer);
+        (bool olderSuccess,) = address(receiverHub).call(DISPATCH_CALLDATA);
+
+        decoder.setReturnMultichainMessage(_message(DEADLINE + 1, SECOND_DATA));
+
+        vm.prank(relayer);
+        (bool newerSuccess,) = address(receiverHub).call(DISPATCH_CALLDATA);
+
+        assertTrue(olderSuccess);
+        assertTrue(newerSuccess);
+        assertEq(target.callCount(), 2);
+        assertEq(target.dataAt(1), SECOND_DATA);
+        assertEq(receiverHub.latestCallsMadeDeadline(), DEADLINE + 1);
+    }
+
+    function testFallbackExpiredBeforeStale() public {
+        vm.prank(admin);
+        receiverHub.setDecoder(DECODER_SELECTOR, address(decoder));
+
+        decoder.setReturnMultichainMessage(_message(DEADLINE + 1 days, FIRST_DATA));
+
+        vm.prank(relayer);
+        (bool newerSuccess,) = address(receiverHub).call(DISPATCH_CALLDATA);
+
+        bytes memory olderMessage = _message(DEADLINE, SECOND_DATA);
+        decoder.setReturnMultichainMessage(olderMessage);
+
+        vm.warp(DEADLINE + 1);
+
+        vm.expectEmit(address(receiverHub));
+        emit IReceiverHub.MultichainMessageReceived(
+            DECODER_SELECTOR,
+            keccak256(olderMessage),
+            bytes32(IReceiverHub.Expired.selector),
+            relayer,
+            address(decoder)
+        );
+
+        vm.prank(relayer);
+        (bool olderSuccess,) = address(receiverHub).call(DISPATCH_CALLDATA);
+
+        assertTrue(newerSuccess);
+        assertTrue(olderSuccess);
+        assertEq(target.callCount(), 1);
+    }
+
+    function testFallbackStaleBeforePending() public {
+        vm.prank(admin);
+        receiverHub.setDecoder(DECODER_SELECTOR, address(decoder));
+
+        decoder.setReturnMultichainMessage(_message(DEADLINE, FIRST_DATA));
+
+        vm.prank(relayer);
+        (bool newerSuccess,) = address(receiverHub).call(DISPATCH_CALLDATA);
+
+        bytes memory olderMessage = _message(DEADLINE - 1, SECOND_DATA);
+        decoder.setReturnMultichainMessage(olderMessage);
+        decoder.setReady(false);
+
+        vm.expectEmit(address(receiverHub));
+        emit IReceiverHub.MultichainMessageReceived(
+            DECODER_SELECTOR,
+            keccak256(olderMessage),
+            bytes32(IReceiverHub.Stale.selector),
+            relayer,
+            address(decoder)
+        );
+
+        vm.prank(relayer);
+        (bool olderSuccess,) = address(receiverHub).call(DISPATCH_CALLDATA);
+
+        assertTrue(newerSuccess);
+        assertTrue(olderSuccess);
+        assertEq(target.callCount(), 1);
+    }
+
+    function testFallbackPendingDoesNotRecordDeadline() public {
+        vm.prank(admin);
+        receiverHub.setDecoder(DECODER_SELECTOR, address(decoder));
+
+        decoder.setReturnMultichainMessage(_message(DEADLINE, FIRST_DATA));
+        decoder.setReady(false);
+
+        vm.prank(relayer);
+        (bool newerSuccess,) = address(receiverHub).call(DISPATCH_CALLDATA);
+
+        decoder.setReturnMultichainMessage(_message(DEADLINE - 1, SECOND_DATA));
+        decoder.setReady(true);
+
+        vm.prank(relayer);
+        (bool olderSuccess,) = address(receiverHub).call(DISPATCH_CALLDATA);
+
+        assertTrue(newerSuccess);
+        assertTrue(olderSuccess);
+        assertEq(target.callCount(), 1);
+        assertEq(target.lastData(), SECOND_DATA);
+        assertEq(receiverHub.latestCallsMadeDeadline(), DEADLINE - 1);
+    }
+
+    function testFallbackExpiredDoesNotRecordDeadline() public {
+        vm.prank(admin);
+        receiverHub.setDecoder(DECODER_SELECTOR, address(decoder));
+
+        decoder.setReturnMultichainMessage(_message(DEADLINE, FIRST_DATA));
+
+        vm.warp(DEADLINE + 1);
+
+        vm.prank(relayer);
+        (bool success,) = address(receiverHub).call(DISPATCH_CALLDATA);
+
+        assertTrue(success);
+        assertEq(receiverHub.latestCallsMadeDeadline(), 0);
+    }
+
+    function testFallbackCallRevertsDoesNotRecordDeadline() public {
+        vm.prank(admin);
+        receiverHub.setDecoder(DECODER_SELECTOR, address(decoder));
+
+        decoder.setReturnMultichainMessage(_message(DEADLINE, FIRST_DATA));
+        target.setRevert(true);
+
+        vm.prank(relayer);
+        (bool success,) = address(receiverHub).call(DISPATCH_CALLDATA);
+
+        assertFalse(success);
+        assertEq(receiverHub.latestCallsMadeDeadline(), 0);
+    }
+
+    function testFallbackReentrantStale() public {
+        MockDecoder olderDecoder = new MockDecoder();
+
+        vm.prank(admin);
+        receiverHub.setDecoder(DECODER_SELECTOR, address(decoder));
+
+        vm.prank(admin);
+        receiverHub.setDecoder(OTHER_SELECTOR, address(olderDecoder));
+
+        decoder.setReturnMultichainMessage(_message(DEADLINE, FIRST_DATA));
+
+        bytes memory olderMessage = _message(DEADLINE - 1, SECOND_DATA);
+        olderDecoder.setReturnMultichainMessage(olderMessage);
+
+        target.setReenter(address(receiverHub), abi.encodePacked(OTHER_SELECTOR), 0);
+
+        vm.expectEmit(address(receiverHub));
+        emit IReceiverHub.MultichainMessageReceived(
+            OTHER_SELECTOR,
+            keccak256(olderMessage),
+            bytes32(IReceiverHub.Stale.selector),
+            address(target),
+            address(olderDecoder)
+        );
+
+        vm.prank(relayer);
+        (bool success,) = address(receiverHub).call(DISPATCH_CALLDATA);
+
+        assertTrue(success);
+        assertEq(target.callCount(), 1);
+        assertEq(target.lastData(), FIRST_DATA);
+    }
+
+    function testFallbackNotToThisChainBeforeStale() public {
+        vm.prank(admin);
+        receiverHub.setDecoder(DECODER_SELECTOR, address(decoder));
+
+        decoder.setReturnMultichainMessage(_message(DEADLINE, FIRST_DATA));
+
+        vm.prank(relayer);
+        (bool newerSuccess,) = address(receiverHub).call(DISPATCH_CALLDATA);
+
+        Call[] memory calls = new Call[](0);
+        decoder.setReturnMultichainMessage(
+            abi.encode(
+                MultichainMessage({
+                    chainId: OTHER_CHAIN_ID,
+                    receiverHub: address(receiverHub),
+                    deadline: DEADLINE - 1,
+                    calls: calls
+                })
+            )
+        );
+
+        vm.prank(relayer);
+        (bool olderSuccess, bytes memory returnData) = address(receiverHub).call(DISPATCH_CALLDATA);
+
+        assertTrue(newerSuccess);
+        assertFalse(olderSuccess);
+        assertEq(
+            returnData, abi.encodeWithSelector(IReceiverHub.NotToThisChain.selector, OTHER_CHAIN_ID)
+        );
+    }
+
     function testFallbackNotToThisChainBeforePending() public {
         vm.prank(admin);
         receiverHub.setDecoder(DECODER_SELECTOR, address(decoder));
@@ -1395,5 +1705,19 @@ contract ReceiverHubTest is Test {
         assertEq(address(target).balance, CALL_VALUE);
         assertEq(target.callCount(), 1);
         assertEq(target.lastValue(), CALL_VALUE);
+    }
+
+    function _message(uint256 deadline, bytes memory data) internal view returns (bytes memory) {
+        Call[] memory calls = new Call[](1);
+        calls[0] = Call({target: address(target), value: 0, data: data});
+
+        return abi.encode(
+            MultichainMessage({
+                chainId: block.chainid,
+                receiverHub: address(receiverHub),
+                deadline: deadline,
+                calls: calls
+            })
+        );
     }
 }

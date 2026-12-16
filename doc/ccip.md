@@ -125,7 +125,10 @@ later bridge calls until the owner calls `withdraw`.
 - **Sequencing.** The `CCIPEncoder` sets `allowOutOfOrderExecution` to `true`, and version 2.0.0 of
   the ramps executes messages out of order whatever the flag says. Each `MultichainAction` is one
   message, so two actions for the same chain may execute in either order. Calls that depend on each
-  other belong in one action, where they run in order and atomically.
+  other belong in one action, where they run in order and atomically. If the `ReceiverHub` has made
+  the calls of a message sent in a later block, an earlier message that arrives after it makes no
+  calls. The hub logs it `Stale` and succeeds, so the bridge closes the message. See [Reverts and
+  dispositions](./receiver-hub.md#reverts-and-dispositions).
 - **Replay.** The message id covers a number the `OnRamp` assigns per target chain, so two
   identical actions in one batch both execute.
 - **Expiry.** A rotation of the committee voids the old signers' attestations but not the
