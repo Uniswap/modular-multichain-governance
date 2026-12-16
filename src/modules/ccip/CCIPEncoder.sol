@@ -23,9 +23,6 @@ contract CCIPEncoder is Owned(msg.sender), IEncoder {
     /// @dev Arbitrary CCIP selector for "extraArgs" parameter.
     bytes4 internal constant GENERIC_EXTRA_ARGS_V2 = 0x181dcf10;
 
-    /// @dev If true, sequencing of messages is not enforced.
-    bool internal constant ALLOW_OUT_OF_ORDER_EXEC = false;
-
     /// @notice Maps EIP-155 chain Id's to CCIP chain selectors.
     mapping(uint256 chainId => uint64) public ccipChainSelectors;
 
@@ -65,9 +62,8 @@ contract CCIPEncoder is Owned(msg.sender), IEncoder {
             data: multichainMessage,
             tokenAmounts: new EVMTokenAmount[](0),
             feeToken: address(0x00),
-            extraArgs: abi.encodeWithSelector(
-                GENERIC_EXTRA_ARGS_V2, gasLimit, ALLOW_OUT_OF_ORDER_EXEC
-            )
+            // Allow out-of-order execution, which version 2.0.0 of the ramps sets for every message.
+            extraArgs: abi.encodeWithSelector(GENERIC_EXTRA_ARGS_V2, gasLimit, true)
         });
 
         uint256 fee = IRouterClient(ROUTER).getFee(targetChainSelector, message);

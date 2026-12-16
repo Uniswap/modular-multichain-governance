@@ -269,7 +269,7 @@ abstract contract CCIPIntegrationTest is Test {
             ),
             tokenAmounts: new EVMTokenAmount[](0),
             feeToken: address(0x00),
-            extraArgs: abi.encodeWithSelector(GENERIC_EXTRA_ARGS_V2, uint256(GAS_LIMIT), false)
+            extraArgs: abi.encodeWithSelector(GENERIC_EXTRA_ARGS_V2, uint256(GAS_LIMIT), true)
         });
 
         uint256 fee = IRouterClient(MAINNET_ROUTER).getFee(L2_SELECTOR, sent);
@@ -832,9 +832,8 @@ abstract contract CCIPIntegrationTest is Test {
 
         vm.selectFork(l2Fork);
 
-        // The encoder asks for the Sender Hub's messages to be executed in order, which this
-        // version of the ramps no longer does. Nothing orders the messages on the remote chain,
-        // whoever submits them does.
+        // Relay the second message before the first. The ramps execute the Sender Hub's messages
+        // in the order whoever submits them chooses, so both succeed.
         (bool success,) = CCIPRelayer.relay(offRamp, messages[1]);
 
         assertTrue(success);
@@ -1358,7 +1357,7 @@ abstract contract CCIPIntegrationTest is Test {
             ),
             tokenAmounts: new EVMTokenAmount[](0),
             feeToken: address(0x00),
-            extraArgs: abi.encodeWithSelector(GENERIC_EXTRA_ARGS_V2, uint256(GAS_LIMIT), false)
+            extraArgs: abi.encodeWithSelector(GENERIC_EXTRA_ARGS_V2, uint256(GAS_LIMIT), true)
         });
 
         uint256 fee = IRouterClient(MAINNET_ROUTER).getFee(L2_SELECTOR, sent);
@@ -1442,7 +1441,7 @@ abstract contract CCIPIntegrationTest is Test {
             ),
             tokenAmounts: new EVMTokenAmount[](0),
             feeToken: address(0x00),
-            extraArgs: abi.encodeWithSelector(GENERIC_EXTRA_ARGS_V2, uint256(GAS_LIMIT), false)
+            extraArgs: abi.encodeWithSelector(GENERIC_EXTRA_ARGS_V2, uint256(GAS_LIMIT), true)
         });
 
         uint256 fee = IRouterClient(MAINNET_ROUTER).getFee(L2_SELECTOR, sent);
@@ -2120,7 +2119,7 @@ contract CCIPMultichainTest is Test {
             ),
             tokenAmounts: new EVMTokenAmount[](0),
             feeToken: address(0x00),
-            extraArgs: abi.encodeWithSelector(GENERIC_EXTRA_ARGS_V2, uint256(GAS_LIMIT), false)
+            extraArgs: abi.encodeWithSelector(GENERIC_EXTRA_ARGS_V2, uint256(GAS_LIMIT), true)
         });
 
         vm.selectFork(remotes[1].fork);

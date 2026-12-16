@@ -90,7 +90,7 @@ contract CCIPEncoderFuzzTest is Test {
             data: multichainMessage,
             tokenAmounts: new EVMTokenAmount[](0),
             feeToken: address(0x00),
-            extraArgs: abi.encodeWithSelector(GENERIC_EXTRA_ARGS_V2, uint256(2_000_000), false)
+            extraArgs: abi.encodeWithSelector(GENERIC_EXTRA_ARGS_V2, uint256(2_000_000), true)
         });
 
         assertEq(bridgeCalls.length, 1);
@@ -131,7 +131,7 @@ contract CCIPEncoderFuzzTest is Test {
             data: multichainMessage,
             tokenAmounts: new EVMTokenAmount[](0),
             feeToken: address(0x00),
-            extraArgs: abi.encodeWithSelector(GENERIC_EXTRA_ARGS_V2, uint256(2_000_000), false)
+            extraArgs: abi.encodeWithSelector(GENERIC_EXTRA_ARGS_V2, uint256(2_000_000), true)
         });
 
         assertEq(

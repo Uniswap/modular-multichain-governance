@@ -31,7 +31,6 @@ contract CCIPEncoderTest is Test {
 
     bytes4 internal constant GENERIC_EXTRA_ARGS_V2 = 0x181dcf10;
     uint256 internal constant ESTIMATED_GAS = 2_000_000;
-    bool internal constant ALLOW_OUT_OF_ORDER_EXEC = false;
 
     uint256 internal constant FEE = 0.05 ether;
     uint256 internal constant CALL_VALUE = 1 ether;
@@ -125,9 +124,7 @@ contract CCIPEncoderTest is Test {
             data: multichainMessage,
             tokenAmounts: new EVMTokenAmount[](0),
             feeToken: address(0x00),
-            extraArgs: abi.encodeWithSelector(
-                GENERIC_EXTRA_ARGS_V2, ESTIMATED_GAS, ALLOW_OUT_OF_ORDER_EXEC
-            )
+            extraArgs: abi.encodeWithSelector(GENERIC_EXTRA_ARGS_V2, ESTIMATED_GAS, true)
         });
 
         assertEq(bridgeCalls.length, 1);
@@ -153,9 +150,7 @@ contract CCIPEncoderTest is Test {
             data: multichainMessage,
             tokenAmounts: new EVMTokenAmount[](0),
             feeToken: address(0x00),
-            extraArgs: abi.encodeWithSelector(
-                GENERIC_EXTRA_ARGS_V2, ESTIMATED_GAS, ALLOW_OUT_OF_ORDER_EXEC
-            )
+            extraArgs: abi.encodeWithSelector(GENERIC_EXTRA_ARGS_V2, ESTIMATED_GAS, true)
         });
 
         assertEq(
@@ -216,9 +211,7 @@ contract CCIPEncoderTest is Test {
             data: multichainMessage,
             tokenAmounts: new EVMTokenAmount[](0),
             feeToken: address(0x00),
-            extraArgs: abi.encodeWithSelector(
-                GENERIC_EXTRA_ARGS_V2, ESTIMATED_GAS, ALLOW_OUT_OF_ORDER_EXEC
-            )
+            extraArgs: abi.encodeWithSelector(GENERIC_EXTRA_ARGS_V2, ESTIMATED_GAS, true)
         });
 
         assertEq(encoder.ccipChainSelectors(CHAIN_ID), 0);
@@ -247,9 +240,7 @@ contract CCIPEncoderTest is Test {
             data: multichainMessage,
             tokenAmounts: new EVMTokenAmount[](0),
             feeToken: address(0x00),
-            extraArgs: abi.encodeWithSelector(
-                GENERIC_EXTRA_ARGS_V2, ESTIMATED_GAS, ALLOW_OUT_OF_ORDER_EXEC
-            )
+            extraArgs: abi.encodeWithSelector(GENERIC_EXTRA_ARGS_V2, ESTIMATED_GAS, true)
         });
 
         assertEq(
@@ -280,9 +271,7 @@ contract CCIPEncoderTest is Test {
             data: multichainMessage,
             tokenAmounts: new EVMTokenAmount[](0),
             feeToken: address(0x00),
-            extraArgs: abi.encodeWithSelector(
-                GENERIC_EXTRA_ARGS_V2, ESTIMATED_GAS, ALLOW_OUT_OF_ORDER_EXEC
-            )
+            extraArgs: abi.encodeWithSelector(GENERIC_EXTRA_ARGS_V2, ESTIMATED_GAS, true)
         });
 
         assertEq(

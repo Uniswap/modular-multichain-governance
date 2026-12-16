@@ -17,13 +17,13 @@ chains has its own `CCIPDecoder`. Both are in `src/modules/ccip/`.
 `Router.getFee`, and returns one bridge call: `Router.ccipSend(chainSelector, message)` with the fee
 as its value. The `SenderHub` makes that call, so it is the sender CCIP records.
 
-| Field          | Value                                                                       |
-| -------------- | --------------------------------------------------------------------------- |
-| `receiver`     | `abi.encode(receiverHub)`                                                   |
-| `data`         | `multichainMessage`                                                         |
-| `tokenAmounts` | Empty, no tokens are sent                                                   |
-| `feeToken`     | `address(0)`, the fee is paid in Ether                                      |
-| `extraArgs`    | `GenericExtraArgsV2`: gas limit `2_000_000`, out of order execution `false` |
+| Field          | Value                                                                      |
+| -------------- | -------------------------------------------------------------------------- |
+| `receiver`     | `abi.encode(receiverHub)`                                                  |
+| `data`         | `multichainMessage`                                                        |
+| `tokenAmounts` | Empty, no tokens are sent                                                  |
+| `feeToken`     | `address(0)`, the fee is paid in Ether                                     |
+| `extraArgs`    | `GenericExtraArgsV2`: gas limit `2_000_000`, out of order execution `true` |
 
 **In transit.** The `OnRamp` logs the message, and the committee signs its id, the hash of the
 logged message. Anyone, in practice CCIP's own executors, can then submit both to
@@ -122,10 +122,10 @@ later bridge calls until the owner calls `withdraw`.
 
 ### Sequencing, Replay Protection and Expiry
 
-- **Sequencing.** Version 2.0.0 of the ramps ignores `allowOutOfOrderExecution`, and each
-  `MultichainAction` is one message, so two actions for the same chain may execute in either
-  order. Calls that depend on each other belong in one action, where they run in order and
-  atomically.
+- **Sequencing.** The `CCIPEncoder` sets `allowOutOfOrderExecution` to `true`, and version 2.0.0 of
+  the ramps executes messages out of order whatever the flag says. Each `MultichainAction` is one
+  message, so two actions for the same chain may execute in either order. Calls that depend on each
+  other belong in one action, where they run in order and atomically.
 - **Replay.** The message id covers a number the `OnRamp` assigns per target chain, so two
   identical actions in one batch both execute.
 - **Expiry.** A rotation of the committee voids the old signers' attestations but not the
