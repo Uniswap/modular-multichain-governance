@@ -19,15 +19,14 @@ them, and each chain has its own `L1CrossDomainMessengerDecoder`. Both are in
 **Sending.** `L1CrossDomainMessengerEncoder.encode` looks up the chain's `L1CrossDomainMessenger`
 and returns one bridge call: `sendMessage(target, message, minGasLimit)` on it, built as below. The
 `SenderHub` makes that call, so it is the sender the messenger records. `encode` reverts with
-`InvalidReceiverHub` if the `ReceiverHub` is the zero address, and with `BridgeNotSet` if the chain
-ID has no messenger.
+`BridgeNotSet` if the chain ID has no messenger.
 
 | Argument      | Value                                                                |
 | ------------- | -------------------------------------------------------------------- |
 | `target`      | `receiverHub`                                                        |
-| `message`     | `abi.encodeCall(crossDomainMessengerCall, (multichainAction.calls))` |
+| `message`     | `abi.encodeCall(crossDomainMessengerCall, (multichainMessage))`      |
 | `minGasLimit` | The encoder's `minGasLimit`, set by its owner                        |
-| Call value    | The sum of the calls' values                                         |
+| Call value    | `value`, the sum of the calls' values                                |
 
 **In transit.** The `L1CrossDomainMessenger` gives the message a nonce and deposits a `relayMessage`
 call on the chain's `OptimismPortal2`, with a gas limit of `minGasLimit` plus the messenger's own
@@ -36,10 +35,10 @@ overhead. The chain runs the deposit as a transaction from the alias of the
 `message` and the Ether it carries.
 
 **Receiving.** The `ReceiverHub` has no `crossDomainMessengerCall` function. Its fallback passes
-the call to the decoder registered under the `crossDomainMessengerCall` selector, `0xdfdc5b02`. The
-`L1CrossDomainMessengerDecoder` runs the checks below in order, then returns
-`abi.decode(data[4:], (Call[]))`. The `ReceiverHub` makes each call in order, and the whole message
-reverts with `CallFail` if one fails.
+the call to the decoder registered under the `crossDomainMessengerCall` selector, `0xfaf91e17`. The
+`L1CrossDomainMessengerDecoder` runs the checks below in order, then returns the message,
+`abi.decode(data[4:], (bytes))`. The `ReceiverHub` decodes it and makes each call in order, and the
+whole message reverts with `CallFail` if one fails.
 
 | Check                                                        | Error                                 |
 | ------------------------------------------------------------ | ------------------------------------- |
@@ -63,14 +62,14 @@ does about it. The sections below add only what the table cannot hold.
 | Value              | Carried with the message                | Encoder sets the sum of call values as the value   |
 | Sequencing         | L1 order at first, none on retries      | Not enforced                                       |
 | Replay Protection  | Yes, on message hash                    | Decoder holds no state                             |
-| Expiry             | Never                                   | Decoder sets none                                  |
+| Expiry             | Never                                   | `ReceiverHub` skips the calls after the deadline   |
 | Retries            | `failedMessages` on the L2 messenger    | Outside the module                                 |
 
 ### Encoding Mechanism
 
 The `L2CrossDomainMessenger` calls its target with `message` as is, so the message arrives with no
-intrinsic selector. The module defines `crossDomainMessengerCall(Call[])` in
-`ICrossDomainMessengerCalls`, and the encoder puts its selector in front of the calls.
+intrinsic selector. The module defines `crossDomainMessengerCall(bytes)` in
+`ICrossDomainMessengerCalls`, and the encoder puts its selector in front of the message.
 
 Before any message is sent, the `ReceiverHub` needs `setDecoder` for that selector.
 
@@ -81,14 +80,15 @@ Before any message is sent, the `ReceiverHub` needs `setDecoder` for that select
 
 The limit is the portal's, on the data of the deposit, which is the whole `relayMessage` call.
 
-| Part                                                           |     Bytes |
-| -------------------------------------------------------------- | --------: |
-| `relayMessage` selector and arguments, before `message`        |     `228` |
-| `crossDomainMessengerCall` selector, padded to a 32 byte word  |      `32` |
-| Left for `abi.encode(calls)`                                   | `119_712` |
-| ABI encoding of a single call, before its calldata             |     `224` |
-| Most calldata a single call can carry, padded to 32 byte words | `119_488` |
-| Total deposit data limit                                       | `120_000` |
+| Part                                                                   |     Bytes |
+| ---------------------------------------------------------------------- | --------: |
+| `relayMessage` selector and arguments, before `message`                |     `228` |
+| `crossDomainMessengerCall` selector, padded to a 32 byte word          |      `32` |
+| Offset and length of the `multichainMessage` argument                  |      `64` |
+| Left for the encoded `MultichainMessage`                               | `119_648` |
+| ABI encoding of a `MultichainMessage` of one call, before its calldata |     `352` |
+| Most calldata a single call can carry, padded to 32 byte words         | `119_296` |
+| Total deposit data limit                                               | `120_000` |
 
 Everything after the first `228` bytes is padded to 32 byte words, so the last `28` bytes under the
 limit cannot be used.
@@ -155,22 +155,31 @@ it from the Ether the `Timelock` sends with `sendMultichainActions`. Too little 
 batch with `CallFail`. Any excess stays on the `SenderHub`, where it pays toward later bridge calls
 until the owner calls `withdraw`.
 
-The portal mints the Ether on L2. The `L2CrossDomainMessenger` passes all of it to the
-`ReceiverHub` with the message, and the `ReceiverHub` passes each call its own value. While a
-message is failed the `L2CrossDomainMessenger` holds its Ether, and a successful retry delivers it.
-None is left on the `ReceiverHub` or on an alias.
+The portal mints the Ether on L2. The `L2CrossDomainMessenger` passes all of it to the `ReceiverHub`
+with the message, and the `ReceiverHub` passes each call its own value. While a message is failed
+the `L2CrossDomainMessenger` holds its Ether, and a successful retry delivers it. If the
+`ReceiverHub` makes the calls, none is left on the `ReceiverHub` or on an alias. If the message is
+past its `deadline` or `Stale`, the `ReceiverHub` makes no calls and keeps all of the Ether.
+
+On a chain with a custom gas token, such as X Layer, whose native asset is OKB, the portal reverts
+on any deposit that carries Ether with `OptimismPortal_NotAllowedOnCGTMode()`. An action with call
+value to such a chain reverts the whole batch with `CallFail`. Actions without call value reach it
+as on any other chain.
 
 ### Sequencing, Replay Protection and Expiry
 
 - **Sequencing.** Deposits run on L2 in the order they were made on L1, and each `MultichainAction`
   is one deposit. A failed message does not hold up the ones after it, and retries can come in any
   order. Calls that depend on each other belong in one action, where they run in order and
-  atomically.
+  atomically. If the `ReceiverHub` has made the calls of a message sent in a later block, an earlier
+  message that arrives after it makes no calls. The hub logs it `Stale` and succeeds, so the bridge
+  closes the message. See [Reverts and dispositions](./receiver-hub.md#reverts-and-dispositions).
 - **Replay.** The message hash is the hash of the `relayMessage` call, which includes the nonce, so
   two identical actions in one batch both execute. Once a message has succeeded the messenger
   refuses to relay it again.
 - **Expiry.** A failed message never expires. The messenger holds it and its Ether until a retry
-  succeeds.
+  succeeds. After the message's `deadline`, a retry succeeds without making the calls, and the
+  Ether goes to the `ReceiverHub`.
 
 ### Retries
 
@@ -197,7 +206,7 @@ are the data of the deposit, and no value.
 **Sending.** Each of these reverts the whole `sendMultichainActions` batch. The portal's errors
 arrive as the data of the `SenderHub`'s `CallFail`.
 
-- The `ReceiverHub` is the zero address (`InvalidReceiverHub`).
+- The chain has no `ReceiverHub` set on the `SenderHub` (`ReceiverHubNotSet`).
 - The chain ID has no messenger set (`BridgeNotSet`).
 - The deposit's data is over `120_000` bytes (`OptimismPortal_CalldataTooLarge` from the portal).
 - The portal has too little L2 gas left to sell in the L1 block (`OutOfGas` from the portal).

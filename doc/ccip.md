@@ -15,16 +15,15 @@ chains has its own `CCIPDecoder`. Both are in `src/modules/ccip/`.
 
 **Sending.** `CCIPEncoder.encode` builds the `EVM2AnyMessage` below, quotes its fee with
 `Router.getFee`, and returns one bridge call: `Router.ccipSend(chainSelector, message)` with the fee
-as its value. The `SenderHub` makes that call, so it is the sender CCIP records. `encode` reverts
-with `InvalidReceiverHub` if the `ReceiverHub` is the zero address.
+as its value. The `SenderHub` makes that call, so it is the sender CCIP records.
 
-| Field          | Value                                                                       |
-| -------------- | --------------------------------------------------------------------------- |
-| `receiver`     | `abi.encode(receiverHub)`                                                   |
-| `data`         | `abi.encode(multichainAction.calls)`                                        |
-| `tokenAmounts` | Empty, no tokens are sent                                                   |
-| `feeToken`     | `address(0)`, the fee is paid in Ether                                      |
-| `extraArgs`    | `GenericExtraArgsV2`: gas limit `2_000_000`, out of order execution `false` |
+| Field          | Value                                                                      |
+| -------------- | -------------------------------------------------------------------------- |
+| `receiver`     | `abi.encode(receiverHub)`                                                  |
+| `data`         | `multichainMessage`                                                        |
+| `tokenAmounts` | Empty, no tokens are sent                                                  |
+| `feeToken`     | `address(0)`, the fee is paid in Ether                                     |
+| `extraArgs`    | `GenericExtraArgsV2`: gas limit `2_000_000`, out of order execution `true` |
 
 **In transit.** The `OnRamp` logs the message, and the committee signs its id, the hash of the
 logged message. Anyone, in practice CCIP's own executors, can then submit both to
@@ -33,8 +32,8 @@ logged message. Anyone, in practice CCIP's own executors, can then submit both t
 
 **Receiving.** The `ReceiverHub` has no `ccipReceive` function. Its fallback passes the call to the
 decoder registered under the `ccipReceive` selector, `0x85572ffb`. The `CCIPDecoder` runs the checks
-below in order, then returns `abi.decode(message.data, (Call[]))`. The `ReceiverHub` makes each call
-in order, and the whole message reverts with `CallFail` if one fails.
+below in order, then returns `message.data`, the message the `SenderHub` sent. The `ReceiverHub`
+decodes it and makes each call in order, and the whole message reverts with `CallFail` if one fails.
 
 | Check                                        | Error                                 |
 | -------------------------------------------- | ------------------------------------- |
@@ -51,7 +50,7 @@ it. The sections below add only what the table cannot hold.
 
 | Topic              | CCIP                                     | Module                                            |
 | ------------------ | ---------------------------------------- | ------------------------------------------------- |
-| Encoding Mechanism | `ccipSend` in, `ccipReceive` out         | Encoder wraps the calls, decoder unwraps them     |
+| Encoding Mechanism | `ccipSend` in, `ccipReceive` out         | Encoder wraps the message, decoder unwraps it     |
 | Size limits        | `32_000` bytes, `765` of them overhead   | No check, `getFee` reverts with `MessageTooLarge` |
 | Authentication     | `Router` calls, message names its sender | Decoder checks caller, source chain and sender    |
 | Routing            | Chain selector passed to `ccipSend`      | Encoder maps EIP-155 chain ID's to selectors      |
@@ -59,7 +58,7 @@ it. The sections below add only what the table cannot hold.
 | Value              | Not carried                              | Encoder reverts with `InvalidCallValue`           |
 | Sequencing         | No sequence                              | Not enforced                                      |
 | Replay Protection  | Yes, on message id                       | Decoder holds no state                            |
-| Expiry             | Never                                    | Decoder sets none                                 |
+| Expiry             | Never                                    | `ReceiverHub` skips the calls after the deadline  |
 | Retries            | Failure state in `OffRamp`               | Outside the module                                |
 
 ### Encoding Mechanism
@@ -68,22 +67,22 @@ CCIP calls `ccipReceive` on its receiver, so the message arrives with an intrins
 module defines no `ccipCall()` wrapper.
 
 The `OffRamp` only calls a receiver that declares, through ERC-165, that it accepts CCIP messages.
-Before any message is sent, the `ReceiverHub` needs `setSupportsInterface(id, true)` for both
-`0x01ffc9a7` (ERC-165) and `0x85572ffb` (`IAny2EVMMessageReceiver`).
+The `ReceiverHub` declares `0x01ffc9a7` (ERC-165) from its constructor. Before any message is sent,
+it needs `setSupportsInterface(0x85572ffb, true)` for `IAny2EVMMessageReceiver`.
 
 > Note: Without both, the `OffRamp` marks the message successful without calling the `ReceiverHub`.
 > The message can never be retried, and the action has to be sent again from L1.
 
 ### Size limits
 
-| Part                                                               |    Bytes |
-| ------------------------------------------------------------------ | -------: |
-| Header                                                             |    `183` |
-| Attestation (a version tag, a length, and nine 64 byte signatures) |    `582` |
-| Left for `data`, which is `abi.encode(calls)`                      | `31_235` |
-| ABI encoding of a single call, before its calldata                 |    `224` |
-| Most calldata a single call can carry, padded to 32 byte words     | `31_008` |
-| Total Message limit                                                | `32_000` |
+| Part                                                                   |    Bytes |
+| ---------------------------------------------------------------------- | -------: |
+| Header                                                                 |    `183` |
+| Attestation (a version tag, a length, and nine 64 byte signatures)     |    `582` |
+| Left for `data`, which is the encoded `MultichainMessage`              | `31_235` |
+| ABI encoding of a `MultichainMessage` of one call, before its calldata |    `352` |
+| Most calldata a single call can carry, padded to 32 byte words         | `30_880` |
+| Total Message limit                                                    | `32_000` |
 
 For an oversized message `getFee` reverts with `MessageTooLarge`, which reverts the whole
 `sendMultichainActions` batch. Nothing is truncated.
@@ -123,14 +122,18 @@ later bridge calls until the owner calls `withdraw`.
 
 ### Sequencing, Replay Protection and Expiry
 
-- **Sequencing.** Version 2.0.0 of the ramps ignores `allowOutOfOrderExecution`, and each
-  `MultichainAction` is one message, so two actions for the same chain may execute in either
-  order. Calls that depend on each other belong in one action, where they run in order and
-  atomically.
+- **Sequencing.** The `CCIPEncoder` sets `allowOutOfOrderExecution` to `true`, and version 2.0.0 of
+  the ramps executes messages out of order whatever the flag says. Each `MultichainAction` is one
+  message, so two actions for the same chain may execute in either order. Calls that depend on each
+  other belong in one action, where they run in order and atomically. If the `ReceiverHub` has made
+  the calls of a message sent in a later block, an earlier message that arrives after it makes no
+  calls. The hub logs it `Stale` and succeeds, so the bridge closes the message. See [Reverts and
+  dispositions](./receiver-hub.md#reverts-and-dispositions).
 - **Replay.** The message id covers a number the `OnRamp` assigns per target chain, so two
   identical actions in one batch both execute.
 - **Expiry.** A rotation of the committee voids the old signers' attestations but not the
-  message, which can be executed once the new committee signs it.
+  message, which can be executed once the new committee signs it. Executing it after its
+  `deadline` succeeds without making the calls.
 
 ### Retries
 
@@ -157,7 +160,7 @@ and anyone can retry by calling `execute` again with the same message and attest
 
 **Sending.** Each of these reverts the whole `sendMultichainActions` batch.
 
-- The `ReceiverHub` is the zero address (`InvalidReceiverHub`).
+- The chain has no `ReceiverHub` set on the `SenderHub` (`ReceiverHubNotSet`).
 - A call carries value (`InvalidCallValue`).
 - The chain ID has no chain selector set (`UnsupportedDestinationChain` from `getFee`).
 - The message is over `32_000` bytes (`MessageTooLarge` from `getFee`).

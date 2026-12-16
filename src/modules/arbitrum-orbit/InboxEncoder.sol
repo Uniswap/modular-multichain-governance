@@ -6,7 +6,6 @@ import {IInbox} from "src/interfaces/bridges/IInbox.sol";
 import {IEncoder} from "src/interfaces/modules/IEncoder.sol";
 import {IArbitrumCalls} from "src/modules/arbitrum-orbit/IArbitrumCalls.sol";
 import {Call} from "src/types/Call.sol";
-import {MultichainAction} from "src/types/MultichainAction.sol";
 
 /// @title Arbitrum Orbit Inbox Encoder
 /// @notice Encodes messages for the Inbox bridge of Arbitrum Orbit chains.
@@ -67,29 +66,24 @@ contract InboxEncoder is Owned(msg.sender), IEncoder {
         emit SetInbox(chainId, inbox);
     }
 
-    /// @notice Encodes a multichain action for an Arbitrum Orbit Inbox.
+    /// @notice Encodes a multichain message for an Arbitrum Orbit Inbox.
     /// @dev The Inbox is unique to each Arbitrum Orbit chain.
     /// @dev The value is the sum of all call values and the gas parameters.
-    /// @dev The data is an array of calls behind an `arbitrumCall` function selector.
-    /// @param receiverHub Receiver Hub on the remote chain. MUST be set on SenderHub.
-    /// @param multichainAction Action to send to the Arbitrum Orbit chain.
+    /// @dev The data is the message behind an `arbitrumCall` function selector.
+    /// @param chainId Arbitrum Orbit chain the message targets.
+    /// @param receiverHub Receiver Hub on the remote chain.
+    /// @param value Sum of the values of the calls in the message.
+    /// @param multichainMessage Encoded `MultichainMessage` to send to the Arbitrum Orbit chain.
     /// @return Bridge call(s) for SenderHub to make.
-    function encode(address receiverHub, MultichainAction calldata multichainAction)
-        public
-        view
-        returns (Call[] memory)
-    {
-        require(receiverHub != address(0x00), InvalidReceiverHub());
-
-        address inbox = inboxes[multichainAction.chainId];
+    function encode(
+        uint256 chainId,
+        address receiverHub,
+        uint256 value,
+        bytes calldata multichainMessage
+    ) public view returns (Call[] memory) {
+        address inbox = inboxes[chainId];
 
         require(inbox != address(0x00), BridgeNotSet());
-
-        uint256 value = 0;
-
-        for (uint256 i; i < multichainAction.calls.length; i++) {
-            value += multichainAction.calls[i].value;
-        }
 
         uint256 gasValue = (gasLimit * maxFeePerGas) + maxSubmissionCost;
 
@@ -108,7 +102,7 @@ contract InboxEncoder is Owned(msg.sender), IEncoder {
                     TIMELOCK,
                     gasLimit,
                     maxFeePerGas,
-                    abi.encodeCall(IArbitrumCalls.arbitrumCall, (multichainAction.calls))
+                    abi.encodeCall(IArbitrumCalls.arbitrumCall, (multichainMessage))
                 )
             )
         });

@@ -5,16 +5,12 @@ import {IWormhole, VerifiableMessage} from "src/interfaces/bridges/IWormhole.sol
 import {IDecoder} from "src/interfaces/modules/IDecoder.sol";
 import {IWormholeCalls} from "src/modules/wormhole/IWormholeCalls.sol";
 import {WormholeError} from "src/modules/wormhole/WormholeError.sol";
-import {Call} from "src/types/Call.sol";
 
 /// @title Wormhole Decoder
 /// @notice Decodes Wormhole "Verifiable Message" messages.
 contract WormholeDecoder is IDecoder {
     /// @notice Wormhole-defined chain Id for Ethereum.
     uint16 constant ETH_WORMHOLE_CHAIN_ID = 2;
-
-    /// @notice Message timeout.
-    uint256 constant MSG_TIMEOUT = 14 days;
 
     /// @notice Sender Hub on Ethereum.
     address public immutable SENDER_HUB;
@@ -38,15 +34,17 @@ contract WormholeDecoder is IDecoder {
         WORMHOLE = wormhole;
     }
 
-    /// @notice Decodes a custom-encoded message containing the encoded Wormhole Verifiable Mesasge.
+    /// @notice Decodes a custom-encoded message containing the encoded Wormhole Verifiable Message.
     /// @dev Anyone can relay a message.
     /// @dev Verification and message format is checked by Wormhole core.
     /// @dev `vm.emitterChainId` refers to the Wormhole-defined "chainId" system, which is separate
-    ///      from the EIP-155 chain Id. The `receiverChainId` refers to the EIP-155 chain Id.
+    ///      from the EIP-155 chain Id. The Receiver Hub checks the chain the message targets.
     /// @dev Each hash is consumed at most once, so a Verifiable Message cannot be replayed.
     /// @param data Encoded `wormholeCall` function.
-    /// @return Decoded call array.
-    function decode(address, bytes calldata data) public returns (Call[] memory) {
+    /// @return Encoded `MultichainMessage`, as SenderHub sent it.
+    /// @return Always true, so the Receiver Hub never logs a message from this decoder as
+    ///         `Pending`.
+    function decode(address, bytes calldata data) public returns (bytes memory, bool) {
         require(msg.sender == RECEIVER_HUB, CallerNotReceiverHub());
         require(data.length >= 4, CalldataTooShort());
 
@@ -62,14 +60,11 @@ contract WormholeDecoder is IDecoder {
         require(valid, WormholeError.ParseVerifyVM(reason));
         require(SENDER_HUB == address(uint160(uint256(vm.emitterAddress))), NotFromSenderHub());
         require(vm.emitterChainId == ETH_WORMHOLE_CHAIN_ID, WormholeError.NotFromEthereum());
-        require(vm.timestamp + MSG_TIMEOUT >= block.timestamp, WormholeError.Expired());
 
-        (uint256 receiverChainId, Call[] memory calls) = abi.decode(vm.payload, (uint256, Call[]));
-        require(receiverChainId == block.chainid, WormholeError.NotToThisChain());
         require(!consumed[vm.hash], WormholeError.AlreadyConsumed());
 
         consumed[vm.hash] = true;
 
-        return calls;
+        return (vm.payload, true);
     }
 }

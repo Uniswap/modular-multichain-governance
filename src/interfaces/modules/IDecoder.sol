@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 pragma solidity ^0.8.37;
 
-import {Call} from "src/types/Call.sol";
-
 interface IDecoder {
     /// @notice Thrown when the caller of the decoder is not the Receiver Hub.
     error CallerNotReceiverHub();
@@ -19,11 +17,20 @@ interface IDecoder {
     /// @notice Thrown when the payload's selector does not match the module's.
     error InvalidSelector();
 
-    /// @notice Decodes a bridge call into an array of calls to run by the ReceiverHub.
+    /// @notice Decodes a bridge call into the message SenderHub sent, and says whether the
+    ///         Receiver Hub makes its calls now.
     /// @dev We provide the ReceiverHub's calldata as an argument to this function rather than
-    ///      forward the calldata directly to ensure decoders all have the same interface.
+    ///      forward the calldata directly to ensure decoders all have the same interface. A decoder
+    ///      MUST revert on a message it does not accept, and MUST return the whole message whether
+    ///      `ready` is true or false.
     /// @param caller The address that called the ReceiverHub.
     /// @param data The full calldata received by the ReceiverHub.
-    /// @return Call list to run from ReceiverHub.
-    function decode(address caller, bytes calldata data) external returns (Call[] memory);
+    /// @return multichainMessage Encoded `MultichainMessage`, as SenderHub sent it.
+    /// @return ready True if the decoder lets the Receiver Hub make the calls now, which it does
+    ///         unless the message is past its deadline. False if the decoder accepts the message
+    ///         but its calls wait for a later call to the Receiver Hub. The Receiver Hub then logs
+    ///         the delivery as `Pending`, or as `Expired` if the message is past its deadline.
+    function decode(address caller, bytes calldata data)
+        external
+        returns (bytes memory multichainMessage, bool ready);
 }

@@ -8,7 +8,7 @@ import {IEncoder} from "src/interfaces/modules/IEncoder.sol";
 import {IArbitrumCalls} from "src/modules/arbitrum-orbit/IArbitrumCalls.sol";
 import {InboxEncoder} from "src/modules/arbitrum-orbit/InboxEncoder.sol";
 import {Call} from "src/types/Call.sol";
-import {MultichainAction} from "src/types/MultichainAction.sol";
+import {MultichainMessage} from "src/types/MultichainMessage.sol";
 
 contract InboxEncoderTest is Test {
     InboxEncoder internal encoder;
@@ -147,12 +147,16 @@ contract InboxEncoderTest is Test {
         vm.prank(admin);
         encoder.setGasParameters(GAS_LIMIT, MAX_FEE_PER_GAS, MAX_SUBMISSION_COST);
 
-        MultichainAction memory action;
-        action.chainId = CHAIN_ID;
-        action.calls = new Call[](1);
-        action.calls[0] = Call({target: callTargetA, value: THIRD_VALUE, data: FIRST_DATA});
+        Call[] memory calls = new Call[](1);
+        calls[0] = Call({target: callTargetA, value: THIRD_VALUE, data: FIRST_DATA});
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({
+                chainId: CHAIN_ID, receiverHub: receiverHub, deadline: block.timestamp, calls: calls
+            })
+        );
 
-        Call[] memory bridgeCalls = encoder.encode(receiverHub, action);
+        Call[] memory bridgeCalls =
+            encoder.encode(CHAIN_ID, receiverHub, THIRD_VALUE, multichainMessage);
 
         assertEq(bridgeCalls.length, 1);
         assertEq(bridgeCalls[0].target, inbox);
@@ -169,7 +173,7 @@ contract InboxEncoderTest is Test {
                     timelock,
                     GAS_LIMIT,
                     MAX_FEE_PER_GAS,
-                    abi.encodeCall(IArbitrumCalls.arbitrumCall, (action.calls))
+                    abi.encodeCall(IArbitrumCalls.arbitrumCall, (multichainMessage))
                 )
             )
         );
@@ -182,15 +186,19 @@ contract InboxEncoderTest is Test {
         vm.prank(admin);
         encoder.setGasParameters(GAS_LIMIT, MAX_FEE_PER_GAS, MAX_SUBMISSION_COST);
 
-        MultichainAction memory action;
-        action.chainId = CHAIN_ID;
-        action.calls = new Call[](2);
-        action.calls[0] = Call({target: callTargetA, value: FIRST_VALUE, data: FIRST_DATA});
-        action.calls[1] = Call({target: callTargetB, value: SECOND_VALUE, data: SECOND_DATA});
-
-        Call[] memory bridgeCalls = encoder.encode(receiverHub, action);
+        Call[] memory calls = new Call[](2);
+        calls[0] = Call({target: callTargetA, value: FIRST_VALUE, data: FIRST_DATA});
+        calls[1] = Call({target: callTargetB, value: SECOND_VALUE, data: SECOND_DATA});
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({
+                chainId: CHAIN_ID, receiverHub: receiverHub, deadline: block.timestamp, calls: calls
+            })
+        );
 
         uint256 l2CallValue = FIRST_VALUE + SECOND_VALUE;
+
+        Call[] memory bridgeCalls =
+            encoder.encode(CHAIN_ID, receiverHub, l2CallValue, multichainMessage);
 
         assertEq(
             bridgeCalls[0].data,
@@ -204,7 +212,7 @@ contract InboxEncoderTest is Test {
                     timelock,
                     GAS_LIMIT,
                     MAX_FEE_PER_GAS,
-                    abi.encodeCall(IArbitrumCalls.arbitrumCall, (action.calls))
+                    abi.encodeCall(IArbitrumCalls.arbitrumCall, (multichainMessage))
                 )
             )
         );
@@ -215,42 +223,70 @@ contract InboxEncoderTest is Test {
         );
     }
 
-    function testEncodeReceiverHubZero() public {
+    function testEncodeCarriesMessageVerbatim() public {
         vm.prank(admin);
         encoder.setInbox(CHAIN_ID, inbox);
 
-        MultichainAction memory action;
-        action.chainId = CHAIN_ID;
-        action.calls = new Call[](0);
+        vm.prank(admin);
+        encoder.setGasParameters(GAS_LIMIT, MAX_FEE_PER_GAS, MAX_SUBMISSION_COST);
 
-        vm.expectRevert(IEncoder.InvalidReceiverHub.selector);
-        encoder.encode(address(0x00), action);
+        bytes memory multichainMessage = hex"deadbeefcafebabe0123456789";
+
+        Call[] memory bridgeCalls =
+            encoder.encode(CHAIN_ID, receiverHub, THIRD_VALUE, multichainMessage);
+
+        assertEq(
+            bridgeCalls[0].data,
+            abi.encodeCall(
+                IInbox.createRetryableTicket,
+                (
+                    receiverHub,
+                    THIRD_VALUE,
+                    MAX_SUBMISSION_COST,
+                    timelock,
+                    timelock,
+                    GAS_LIMIT,
+                    MAX_FEE_PER_GAS,
+                    abi.encodeCall(IArbitrumCalls.arbitrumCall, (multichainMessage))
+                )
+            )
+        );
     }
 
     function testEncodeBridgeNotSet() public {
         vm.prank(admin);
         encoder.setGasParameters(GAS_LIMIT, MAX_FEE_PER_GAS, MAX_SUBMISSION_COST);
 
-        MultichainAction memory action;
-        action.chainId = CHAIN_ID;
-        action.calls = new Call[](0);
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({
+                chainId: CHAIN_ID,
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                calls: new Call[](0)
+            })
+        );
 
         assertEq(encoder.inboxes(CHAIN_ID), address(0x00));
 
         vm.expectRevert(IEncoder.BridgeNotSet.selector);
-        encoder.encode(receiverHub, action);
+        encoder.encode(CHAIN_ID, receiverHub, 0, multichainMessage);
     }
 
     function testEncodeBridgeNotSetOtherChain() public {
         vm.prank(admin);
         encoder.setInbox(OTHER_CHAIN_ID, inbox);
 
-        MultichainAction memory action;
-        action.chainId = CHAIN_ID;
-        action.calls = new Call[](0);
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({
+                chainId: CHAIN_ID,
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                calls: new Call[](0)
+            })
+        );
 
         vm.expectRevert(IEncoder.BridgeNotSet.selector);
-        encoder.encode(receiverHub, action);
+        encoder.encode(CHAIN_ID, receiverHub, 0, multichainMessage);
     }
 
     function testEncodeBridgeUnset() public {
@@ -260,23 +296,17 @@ contract InboxEncoderTest is Test {
         vm.prank(admin);
         encoder.setInbox(CHAIN_ID, address(0x00));
 
-        MultichainAction memory action;
-        action.chainId = CHAIN_ID;
-        action.calls = new Call[](0);
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({
+                chainId: CHAIN_ID,
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                calls: new Call[](0)
+            })
+        );
 
         vm.expectRevert(IEncoder.BridgeNotSet.selector);
-        encoder.encode(receiverHub, action);
-    }
-
-    function testEncodeCheckOrder() public {
-        MultichainAction memory action;
-        action.chainId = CHAIN_ID;
-        action.calls = new Call[](0);
-
-        assertEq(encoder.inboxes(CHAIN_ID), address(0x00));
-
-        vm.expectRevert(IEncoder.InvalidReceiverHub.selector);
-        encoder.encode(address(0x00), action);
+        encoder.encode(CHAIN_ID, receiverHub, 0, multichainMessage);
     }
 
     function testEncodeEmptyCalls() public {
@@ -286,11 +316,16 @@ contract InboxEncoderTest is Test {
         vm.prank(admin);
         encoder.setGasParameters(GAS_LIMIT, MAX_FEE_PER_GAS, MAX_SUBMISSION_COST);
 
-        MultichainAction memory action;
-        action.chainId = CHAIN_ID;
-        action.calls = new Call[](0);
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({
+                chainId: CHAIN_ID,
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                calls: new Call[](0)
+            })
+        );
 
-        Call[] memory bridgeCalls = encoder.encode(receiverHub, action);
+        Call[] memory bridgeCalls = encoder.encode(CHAIN_ID, receiverHub, 0, multichainMessage);
 
         assertEq(bridgeCalls[0].value, GAS_VALUE);
         assertEq(
@@ -305,7 +340,7 @@ contract InboxEncoderTest is Test {
                     timelock,
                     GAS_LIMIT,
                     MAX_FEE_PER_GAS,
-                    abi.encodeCall(IArbitrumCalls.arbitrumCall, (action.calls))
+                    abi.encodeCall(IArbitrumCalls.arbitrumCall, (multichainMessage))
                 )
             )
         );
@@ -315,12 +350,16 @@ contract InboxEncoderTest is Test {
         vm.prank(admin);
         encoder.setInbox(CHAIN_ID, inbox);
 
-        MultichainAction memory action;
-        action.chainId = CHAIN_ID;
-        action.calls = new Call[](1);
-        action.calls[0] = Call({target: callTargetA, value: THIRD_VALUE, data: FIRST_DATA});
+        Call[] memory calls = new Call[](1);
+        calls[0] = Call({target: callTargetA, value: THIRD_VALUE, data: FIRST_DATA});
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({
+                chainId: CHAIN_ID, receiverHub: receiverHub, deadline: block.timestamp, calls: calls
+            })
+        );
 
-        Call[] memory bridgeCalls = encoder.encode(receiverHub, action);
+        Call[] memory bridgeCalls =
+            encoder.encode(CHAIN_ID, receiverHub, THIRD_VALUE, multichainMessage);
 
         assertEq(bridgeCalls[0].value, THIRD_VALUE);
         assertEq(
@@ -335,7 +374,7 @@ contract InboxEncoderTest is Test {
                     timelock,
                     0,
                     0,
-                    abi.encodeCall(IArbitrumCalls.arbitrumCall, (action.calls))
+                    abi.encodeCall(IArbitrumCalls.arbitrumCall, (multichainMessage))
                 )
             )
         );
@@ -348,16 +387,20 @@ contract InboxEncoderTest is Test {
         vm.prank(admin);
         encoder.setGasParameters(GAS_LIMIT, MAX_FEE_PER_GAS, MAX_SUBMISSION_COST);
 
-        MultichainAction memory action;
-        action.chainId = CHAIN_ID;
-        action.calls = new Call[](3);
-        action.calls[0] = Call({target: callTargetA, value: FIRST_VALUE, data: FIRST_DATA});
-        action.calls[1] = Call({target: callTargetB, value: SECOND_VALUE, data: SECOND_DATA});
-        action.calls[2] = Call({target: callTargetC, value: THIRD_VALUE, data: THIRD_DATA});
-
-        Call[] memory bridgeCalls = encoder.encode(receiverHub, action);
+        Call[] memory calls = new Call[](3);
+        calls[0] = Call({target: callTargetA, value: FIRST_VALUE, data: FIRST_DATA});
+        calls[1] = Call({target: callTargetB, value: SECOND_VALUE, data: SECOND_DATA});
+        calls[2] = Call({target: callTargetC, value: THIRD_VALUE, data: THIRD_DATA});
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({
+                chainId: CHAIN_ID, receiverHub: receiverHub, deadline: block.timestamp, calls: calls
+            })
+        );
 
         uint256 l2CallValue = FIRST_VALUE + SECOND_VALUE + THIRD_VALUE;
+
+        Call[] memory bridgeCalls =
+            encoder.encode(CHAIN_ID, receiverHub, l2CallValue, multichainMessage);
 
         assertEq(bridgeCalls[0].value, l2CallValue + GAS_VALUE);
         assertEq(
@@ -372,7 +415,7 @@ contract InboxEncoderTest is Test {
                     timelock,
                     GAS_LIMIT,
                     MAX_FEE_PER_GAS,
-                    abi.encodeCall(IArbitrumCalls.arbitrumCall, (action.calls))
+                    abi.encodeCall(IArbitrumCalls.arbitrumCall, (multichainMessage))
                 )
             )
         );
@@ -382,28 +425,18 @@ contract InboxEncoderTest is Test {
         vm.prank(admin);
         encoder.setInbox(CHAIN_ID, inbox);
 
-        MultichainAction memory action;
-        action.chainId = CHAIN_ID;
-        action.calls = new Call[](1);
-        action.calls[0] = Call({target: callTargetA, value: THIRD_VALUE, data: FIRST_DATA});
+        Call[] memory calls = new Call[](1);
+        calls[0] = Call({target: callTargetA, value: THIRD_VALUE, data: FIRST_DATA});
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({
+                chainId: CHAIN_ID, receiverHub: receiverHub, deadline: block.timestamp, calls: calls
+            })
+        );
 
-        Call[] memory bridgeCalls = encoder.encode(receiverHub, action);
+        Call[] memory bridgeCalls =
+            encoder.encode(CHAIN_ID, receiverHub, THIRD_VALUE, multichainMessage);
 
         assertEq(bridgeCalls[0].value, THIRD_VALUE);
-    }
-
-    function testEncodeCallValueOverflow() public {
-        vm.prank(admin);
-        encoder.setInbox(CHAIN_ID, inbox);
-
-        MultichainAction memory action;
-        action.chainId = CHAIN_ID;
-        action.calls = new Call[](2);
-        action.calls[0] = Call({target: callTargetA, value: type(uint256).max, data: ""});
-        action.calls[1] = Call({target: callTargetB, value: 1, data: ""});
-
-        vm.expectRevert(stdError.arithmeticError);
-        encoder.encode(receiverHub, action);
     }
 
     function testEncodeGasCostOverflow() public {
@@ -413,12 +446,17 @@ contract InboxEncoderTest is Test {
         vm.prank(admin);
         encoder.setGasParameters(type(uint256).max, 2, 0);
 
-        MultichainAction memory action;
-        action.chainId = CHAIN_ID;
-        action.calls = new Call[](0);
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({
+                chainId: CHAIN_ID,
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                calls: new Call[](0)
+            })
+        );
 
         vm.expectRevert(stdError.arithmeticError);
-        encoder.encode(receiverHub, action);
+        encoder.encode(CHAIN_ID, receiverHub, 0, multichainMessage);
     }
 
     function testEncodeTotalValueOverflow() public {
@@ -428,25 +466,33 @@ contract InboxEncoderTest is Test {
         vm.prank(admin);
         encoder.setGasParameters(0, 0, type(uint256).max);
 
-        MultichainAction memory action;
-        action.chainId = CHAIN_ID;
-        action.calls = new Call[](1);
-        action.calls[0] = Call({target: callTargetA, value: 1, data: ""});
+        Call[] memory calls = new Call[](1);
+        calls[0] = Call({target: callTargetA, value: 1, data: ""});
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({
+                chainId: CHAIN_ID, receiverHub: receiverHub, deadline: block.timestamp, calls: calls
+            })
+        );
 
         vm.expectRevert(stdError.arithmeticError);
-        encoder.encode(receiverHub, action);
+        encoder.encode(CHAIN_ID, receiverHub, 1, multichainMessage);
     }
 
     function testEncodeAnyCaller() public {
         vm.prank(admin);
         encoder.setInbox(CHAIN_ID, inbox);
 
-        MultichainAction memory action;
-        action.chainId = CHAIN_ID;
-        action.calls = new Call[](0);
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({
+                chainId: CHAIN_ID,
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                calls: new Call[](0)
+            })
+        );
 
         vm.prank(bob);
-        Call[] memory bridgeCalls = encoder.encode(receiverHub, action);
+        Call[] memory bridgeCalls = encoder.encode(CHAIN_ID, receiverHub, 0, multichainMessage);
 
         assertEq(bridgeCalls[0].target, inbox);
     }
@@ -458,11 +504,17 @@ contract InboxEncoderTest is Test {
         vm.prank(admin);
         encoder.setInbox(OTHER_CHAIN_ID, otherInbox);
 
-        MultichainAction memory action;
-        action.chainId = OTHER_CHAIN_ID;
-        action.calls = new Call[](0);
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({
+                chainId: CHAIN_ID,
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                calls: new Call[](0)
+            })
+        );
 
-        Call[] memory bridgeCalls = encoder.encode(receiverHub, action);
+        Call[] memory bridgeCalls =
+            encoder.encode(OTHER_CHAIN_ID, receiverHub, 0, multichainMessage);
 
         assertEq(bridgeCalls[0].target, otherInbox);
     }

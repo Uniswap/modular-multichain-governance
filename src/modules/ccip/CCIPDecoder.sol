@@ -7,7 +7,6 @@ import {
     Any2EVMMessage,
     IAny2EVMMessageReceiver
 } from "src/modules/ccip/IAny2EVMMessageReceiver.sol";
-import {Call} from "src/types/Call.sol";
 
 /// @title Chainlink CCIP Decoder
 /// @notice Decodes messages from CCIP Router.
@@ -35,8 +34,10 @@ contract CCIPDecoder is IDecoder {
     /// @notice Decodes a message from Chainlink CCIP's Router contract.
     /// @param caller Account that called the Receiver Hub. MUST be the Router.
     /// @param data Data encoded in `ccipReceive` from Router.
-    /// @return Decoded call array.
-    function decode(address caller, bytes calldata data) public view returns (Call[] memory) {
+    /// @return Encoded `MultichainMessage`, as SenderHub sent it.
+    /// @return Always true, so the Receiver Hub never logs a message from this decoder as
+    ///         `Pending`.
+    function decode(address caller, bytes calldata data) public view returns (bytes memory, bool) {
         require(msg.sender == RECEIVER_HUB, CallerNotReceiverHub());
         require(caller == ROUTER, CCIPError.ReceiverHubCallerNotRouter());
         require(data.length >= 4, CalldataTooShort());
@@ -50,6 +51,6 @@ contract CCIPDecoder is IDecoder {
         require(message.sourceChainSelector == L1_CHAIN_SELECTOR, CCIPError.InvalidSourceChain());
         require(abi.decode(message.sender, (address)) == SENDER_HUB, NotFromSenderHub());
 
-        return abi.decode(message.data, (Call[]));
+        return (message.data, true);
     }
 }

@@ -11,6 +11,7 @@ import {
 } from "src/modules/ccip/IAny2EVMMessageReceiver.sol";
 import {EVMTokenAmount} from "src/modules/ccip/IRouterClient.sol";
 import {Call} from "src/types/Call.sol";
+import {MultichainMessage} from "src/types/MultichainMessage.sol";
 
 contract CCIPDecoderFuzzTest is Test {
     address internal senderHub = vm.addr(100);
@@ -44,9 +45,21 @@ contract CCIPDecoderFuzzTest is Test {
 
         CCIPDecoder decoder = new CCIPDecoder(senderHub, receiverHub, router);
 
-        Call[] memory calls = new Call[](callCount);
-        for (uint256 i; i < callCount; i++) {
-            calls[i] = Call({target: vm.addr(i + 1), value: i, data: abi.encode(i)});
+        bytes memory multichainMessage;
+        {
+            Call[] memory calls = new Call[](callCount);
+            for (uint256 i; i < callCount; i++) {
+                calls[i] = Call({target: vm.addr(i + 1), value: i, data: abi.encode(i)});
+            }
+
+            multichainMessage = abi.encode(
+                MultichainMessage({
+                    chainId: block.chainid,
+                    receiverHub: receiverHub,
+                    deadline: block.timestamp,
+                    calls: calls
+                })
+            );
         }
 
         bytes memory payload = abi.encodeCall(
@@ -55,17 +68,19 @@ contract CCIPDecoderFuzzTest is Test {
                     messageId: messageId,
                     sourceChainSelector: sourceChainSelector,
                     sender: abi.encode(sender),
-                    data: abi.encode(calls),
+                    data: multichainMessage,
                     destTokenAmounts: new EVMTokenAmount[](0)
                 }))
         );
 
-        address notReceiverHub = address(uint160(receiverHub) ^ 1);
-        vm.assume(notReceiverHub != VM_ADDRESS);
+        {
+            address notReceiverHub = address(uint160(receiverHub) ^ 1);
+            vm.assume(notReceiverHub != VM_ADDRESS);
 
-        vm.prank(notReceiverHub);
-        vm.expectRevert(IDecoder.CallerNotReceiverHub.selector);
-        decoder.decode(caller, payload);
+            vm.prank(notReceiverHub);
+            vm.expectRevert(IDecoder.CallerNotReceiverHub.selector);
+            decoder.decode(caller, payload);
+        }
 
         if (caller != router) {
             vm.prank(receiverHub);
@@ -81,15 +96,34 @@ contract CCIPDecoderFuzzTest is Test {
             decoder.decode(caller, payload);
         } else {
             vm.prank(receiverHub);
-            Call[] memory decoded = decoder.decode(caller, payload);
+            (bytes memory decoded, bool ready) = decoder.decode(caller, payload);
 
-            assertEq(decoded.length, callCount);
-            for (uint256 i; i < callCount; i++) {
-                assertEq(decoded[i].target, calls[i].target);
-                assertEq(decoded[i].value, calls[i].value);
-                assertEq(decoded[i].data, calls[i].data);
-            }
+            assertEq(decoded, multichainMessage);
+            assertTrue(ready);
         }
+    }
+
+    function testFuzzDecodeArbitraryMessage(bytes32 messageId, bytes memory multichainMessage)
+        public
+    {
+        CCIPDecoder decoder = new CCIPDecoder(senderHub, fixedReceiverHub, router);
+
+        bytes memory payload = abi.encodeCall(
+            IAny2EVMMessageReceiver.ccipReceive,
+            (Any2EVMMessage({
+                    messageId: messageId,
+                    sourceChainSelector: L1_CHAIN_SELECTOR,
+                    sender: abi.encode(senderHub),
+                    data: multichainMessage,
+                    destTokenAmounts: new EVMTokenAmount[](0)
+                }))
+        );
+
+        vm.prank(fixedReceiverHub);
+        (bytes memory decoded, bool ready) = decoder.decode(router, payload);
+
+        assertEq(decoded, multichainMessage);
+        assertTrue(ready);
     }
 
     function testFuzzDecodeShortCalldata(bytes calldata data) public {

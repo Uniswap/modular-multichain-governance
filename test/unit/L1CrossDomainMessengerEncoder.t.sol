@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 pragma solidity ^0.8.37;
 
-import {Test, stdError} from "lib/forge-std/src/Test.sol";
+import {Test} from "lib/forge-std/src/Test.sol";
 import {Owned} from "lib/solmate/src/auth/Owned.sol";
 import {ICrossDomainMessenger} from "src/interfaces/bridges/ICrossDomainMessenger.sol";
 import {IEncoder} from "src/interfaces/modules/IEncoder.sol";
@@ -12,7 +12,7 @@ import {
     L1CrossDomainMessengerEncoder
 } from "src/modules/optimism-messenger/L1CrossDomainMessengerEncoder.sol";
 import {Call} from "src/types/Call.sol";
-import {MultichainAction} from "src/types/MultichainAction.sol";
+import {MultichainMessage} from "src/types/MultichainMessage.sol";
 
 contract L1CrossDomainMessengerEncoderTest is Test {
     L1CrossDomainMessengerEncoder internal encoder;
@@ -149,12 +149,16 @@ contract L1CrossDomainMessengerEncoderTest is Test {
         vm.prank(admin);
         encoder.setMinGasLimit(MIN_GAS_LIMIT);
 
-        MultichainAction memory action;
-        action.chainId = CHAIN_ID;
-        action.calls = new Call[](1);
-        action.calls[0] = Call({target: callTargetA, value: THIRD_VALUE, data: CALL_DATA});
+        Call[] memory calls = new Call[](1);
+        calls[0] = Call({target: callTargetA, value: THIRD_VALUE, data: CALL_DATA});
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({
+                chainId: CHAIN_ID, receiverHub: receiverHub, deadline: block.timestamp, calls: calls
+            })
+        );
 
-        Call[] memory bridgeCalls = encoder.encode(receiverHub, action);
+        Call[] memory bridgeCalls =
+            encoder.encode(CHAIN_ID, receiverHub, THIRD_VALUE, multichainMessage);
 
         assertEq(bridgeCalls.length, 1);
         assertEq(bridgeCalls[0].target, messenger);
@@ -166,7 +170,7 @@ contract L1CrossDomainMessengerEncoderTest is Test {
                 (
                     receiverHub,
                     abi.encodeCall(
-                        ICrossDomainMessengerCalls.crossDomainMessengerCall, (action.calls)
+                        ICrossDomainMessengerCalls.crossDomainMessengerCall, (multichainMessage)
                     ),
                     MIN_GAS_LIMIT
                 )
@@ -174,39 +178,37 @@ contract L1CrossDomainMessengerEncoderTest is Test {
         );
     }
 
-    function testEncodeReceiverHubZero() public {
-        vm.prank(admin);
-        encoder.setMessenger(CHAIN_ID, messenger);
-
-        MultichainAction memory action;
-        action.chainId = CHAIN_ID;
-        action.calls = new Call[](0);
-
-        vm.expectRevert(IEncoder.InvalidReceiverHub.selector);
-        encoder.encode(address(0x00), action);
-    }
-
     function testEncodeBridgeNotSet() public {
-        MultichainAction memory action;
-        action.chainId = CHAIN_ID;
-        action.calls = new Call[](0);
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({
+                chainId: CHAIN_ID,
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                calls: new Call[](0)
+            })
+        );
 
         assertEq(encoder.messengers(CHAIN_ID), address(0x00));
 
         vm.expectRevert(IEncoder.BridgeNotSet.selector);
-        encoder.encode(receiverHub, action);
+        encoder.encode(CHAIN_ID, receiverHub, 0, multichainMessage);
     }
 
     function testEncodeBridgeNotSetOtherChain() public {
         vm.prank(admin);
         encoder.setMessenger(OTHER_CHAIN_ID, messenger);
 
-        MultichainAction memory action;
-        action.chainId = CHAIN_ID;
-        action.calls = new Call[](0);
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({
+                chainId: CHAIN_ID,
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                calls: new Call[](0)
+            })
+        );
 
         vm.expectRevert(IEncoder.BridgeNotSet.selector);
-        encoder.encode(receiverHub, action);
+        encoder.encode(CHAIN_ID, receiverHub, 0, multichainMessage);
     }
 
     function testEncodeBridgeUnset() public {
@@ -216,23 +218,17 @@ contract L1CrossDomainMessengerEncoderTest is Test {
         vm.prank(admin);
         encoder.setMessenger(CHAIN_ID, address(0x00));
 
-        MultichainAction memory action;
-        action.chainId = CHAIN_ID;
-        action.calls = new Call[](0);
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({
+                chainId: CHAIN_ID,
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                calls: new Call[](0)
+            })
+        );
 
         vm.expectRevert(IEncoder.BridgeNotSet.selector);
-        encoder.encode(receiverHub, action);
-    }
-
-    function testEncodeCheckOrder() public {
-        MultichainAction memory action;
-        action.chainId = CHAIN_ID;
-        action.calls = new Call[](0);
-
-        assertEq(encoder.messengers(CHAIN_ID), address(0x00));
-
-        vm.expectRevert(IEncoder.InvalidReceiverHub.selector);
-        encoder.encode(address(0x00), action);
+        encoder.encode(CHAIN_ID, receiverHub, 0, multichainMessage);
     }
 
     function testEncodePerChainMessenger() public {
@@ -242,16 +238,20 @@ contract L1CrossDomainMessengerEncoderTest is Test {
         vm.prank(admin);
         encoder.setMessenger(OTHER_CHAIN_ID, otherMessenger);
 
-        MultichainAction memory action;
-        action.chainId = CHAIN_ID;
-        action.calls = new Call[](0);
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({
+                chainId: CHAIN_ID,
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                calls: new Call[](0)
+            })
+        );
 
-        MultichainAction memory otherAction;
-        otherAction.chainId = OTHER_CHAIN_ID;
-        otherAction.calls = new Call[](0);
-
-        assertEq(encoder.encode(receiverHub, action)[0].target, messenger);
-        assertEq(encoder.encode(receiverHub, otherAction)[0].target, otherMessenger);
+        assertEq(encoder.encode(CHAIN_ID, receiverHub, 0, multichainMessage)[0].target, messenger);
+        assertEq(
+            encoder.encode(OTHER_CHAIN_ID, receiverHub, 0, multichainMessage)[0].target,
+            otherMessenger
+        );
     }
 
     function testEncodeEmptyCalls() public {
@@ -261,11 +261,16 @@ contract L1CrossDomainMessengerEncoderTest is Test {
         vm.prank(admin);
         encoder.setMinGasLimit(MIN_GAS_LIMIT);
 
-        MultichainAction memory action;
-        action.chainId = CHAIN_ID;
-        action.calls = new Call[](0);
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({
+                chainId: CHAIN_ID,
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                calls: new Call[](0)
+            })
+        );
 
-        Call[] memory bridgeCalls = encoder.encode(receiverHub, action);
+        Call[] memory bridgeCalls = encoder.encode(CHAIN_ID, receiverHub, 0, multichainMessage);
 
         assertEq(bridgeCalls[0].value, 0);
         assertEq(
@@ -275,7 +280,7 @@ contract L1CrossDomainMessengerEncoderTest is Test {
                 (
                     receiverHub,
                     abi.encodeCall(
-                        ICrossDomainMessengerCalls.crossDomainMessengerCall, (action.calls)
+                        ICrossDomainMessengerCalls.crossDomainMessengerCall, (multichainMessage)
                     ),
                     MIN_GAS_LIMIT
                 )
@@ -290,12 +295,16 @@ contract L1CrossDomainMessengerEncoderTest is Test {
         vm.prank(admin);
         encoder.setMinGasLimit(type(uint32).max);
 
-        MultichainAction memory action;
-        action.chainId = CHAIN_ID;
-        action.calls = new Call[](1);
-        action.calls[0] = Call({target: callTargetA, value: SECOND_VALUE, data: CALL_DATA});
+        Call[] memory calls = new Call[](1);
+        calls[0] = Call({target: callTargetA, value: SECOND_VALUE, data: CALL_DATA});
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({
+                chainId: CHAIN_ID, receiverHub: receiverHub, deadline: block.timestamp, calls: calls
+            })
+        );
 
-        Call[] memory bridgeCalls = encoder.encode(receiverHub, action);
+        Call[] memory bridgeCalls =
+            encoder.encode(CHAIN_ID, receiverHub, SECOND_VALUE, multichainMessage);
 
         assertEq(bridgeCalls[0].value, SECOND_VALUE);
     }
@@ -304,12 +313,16 @@ contract L1CrossDomainMessengerEncoderTest is Test {
         vm.prank(admin);
         encoder.setMessenger(CHAIN_ID, messenger);
 
-        MultichainAction memory action;
-        action.chainId = CHAIN_ID;
-        action.calls = new Call[](1);
-        action.calls[0] = Call({target: callTargetA, value: THIRD_VALUE, data: CALL_DATA});
+        Call[] memory calls = new Call[](1);
+        calls[0] = Call({target: callTargetA, value: THIRD_VALUE, data: CALL_DATA});
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({
+                chainId: CHAIN_ID, receiverHub: receiverHub, deadline: block.timestamp, calls: calls
+            })
+        );
 
-        Call[] memory bridgeCalls = encoder.encode(receiverHub, action);
+        Call[] memory bridgeCalls =
+            encoder.encode(CHAIN_ID, receiverHub, THIRD_VALUE, multichainMessage);
 
         assertEq(encoder.minGasLimit(), 0);
         assertEq(bridgeCalls[0].value, THIRD_VALUE);
@@ -320,7 +333,7 @@ contract L1CrossDomainMessengerEncoderTest is Test {
                 (
                     receiverHub,
                     abi.encodeCall(
-                        ICrossDomainMessengerCalls.crossDomainMessengerCall, (action.calls)
+                        ICrossDomainMessengerCalls.crossDomainMessengerCall, (multichainMessage)
                     ),
                     0
                 )
@@ -335,14 +348,19 @@ contract L1CrossDomainMessengerEncoderTest is Test {
         vm.prank(admin);
         encoder.setMinGasLimit(MIN_GAS_LIMIT);
 
-        MultichainAction memory action;
-        action.chainId = CHAIN_ID;
-        action.calls = new Call[](3);
-        action.calls[0] = Call({target: callTargetA, value: FIRST_VALUE, data: FIRST_DATA});
-        action.calls[1] = Call({target: callTargetB, value: SECOND_VALUE, data: SECOND_DATA});
-        action.calls[2] = Call({target: callTargetC, value: THIRD_VALUE, data: THIRD_DATA});
+        Call[] memory calls = new Call[](3);
+        calls[0] = Call({target: callTargetA, value: FIRST_VALUE, data: FIRST_DATA});
+        calls[1] = Call({target: callTargetB, value: SECOND_VALUE, data: SECOND_DATA});
+        calls[2] = Call({target: callTargetC, value: THIRD_VALUE, data: THIRD_DATA});
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({
+                chainId: CHAIN_ID, receiverHub: receiverHub, deadline: block.timestamp, calls: calls
+            })
+        );
 
-        Call[] memory bridgeCalls = encoder.encode(receiverHub, action);
+        Call[] memory bridgeCalls = encoder.encode(
+            CHAIN_ID, receiverHub, FIRST_VALUE + SECOND_VALUE + THIRD_VALUE, multichainMessage
+        );
 
         assertEq(bridgeCalls[0].value, FIRST_VALUE + SECOND_VALUE + THIRD_VALUE);
         assertEq(
@@ -352,7 +370,7 @@ contract L1CrossDomainMessengerEncoderTest is Test {
                 (
                     receiverHub,
                     abi.encodeCall(
-                        ICrossDomainMessengerCalls.crossDomainMessengerCall, (action.calls)
+                        ICrossDomainMessengerCalls.crossDomainMessengerCall, (multichainMessage)
                     ),
                     MIN_GAS_LIMIT
                 )
@@ -360,30 +378,49 @@ contract L1CrossDomainMessengerEncoderTest is Test {
         );
     }
 
-    function testEncodeCallValueOverflow() public {
+    function testEncodeCarriesMessageVerbatim() public {
         vm.prank(admin);
         encoder.setMessenger(CHAIN_ID, messenger);
 
-        MultichainAction memory action;
-        action.chainId = CHAIN_ID;
-        action.calls = new Call[](2);
-        action.calls[0] = Call({target: callTargetA, value: type(uint256).max, data: ""});
-        action.calls[1] = Call({target: callTargetB, value: 1, data: ""});
+        vm.prank(admin);
+        encoder.setMinGasLimit(MIN_GAS_LIMIT);
 
-        vm.expectRevert(stdError.arithmeticError);
-        encoder.encode(receiverHub, action);
+        bytes memory multichainMessage = hex"deadbeefdeadbeefdeadbeefdeadbeefdeadbeef01";
+
+        Call[] memory bridgeCalls =
+            encoder.encode(CHAIN_ID, receiverHub, FIRST_VALUE, multichainMessage);
+
+        assertEq(bridgeCalls[0].value, FIRST_VALUE);
+        assertEq(
+            bridgeCalls[0].data,
+            abi.encodeCall(
+                ICrossDomainMessenger.sendMessage,
+                (
+                    receiverHub,
+                    abi.encodeCall(
+                        ICrossDomainMessengerCalls.crossDomainMessengerCall, (multichainMessage)
+                    ),
+                    MIN_GAS_LIMIT
+                )
+            )
+        );
     }
 
     function testEncodeAnyCaller() public {
         vm.prank(admin);
         encoder.setMessenger(CHAIN_ID, messenger);
 
-        MultichainAction memory action;
-        action.chainId = CHAIN_ID;
-        action.calls = new Call[](0);
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({
+                chainId: CHAIN_ID,
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                calls: new Call[](0)
+            })
+        );
 
         vm.prank(bob);
-        Call[] memory bridgeCalls = encoder.encode(receiverHub, action);
+        Call[] memory bridgeCalls = encoder.encode(CHAIN_ID, receiverHub, 0, multichainMessage);
 
         assertEq(bridgeCalls[0].target, messenger);
     }

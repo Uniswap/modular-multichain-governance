@@ -8,7 +8,6 @@ import {
     ICrossDomainMessengerCalls
 } from "src/modules/optimism-messenger/ICrossDomainMessengerCalls.sol";
 import {Call} from "src/types/Call.sol";
-import {MultichainAction} from "src/types/MultichainAction.sol";
 
 /// @title OP Stack L1CrossDomainMessenger Encoder
 /// @notice Encodes messages for the L1CrossDomainMessenger of OP Stack chains.
@@ -51,29 +50,24 @@ contract L1CrossDomainMessengerEncoder is Owned(msg.sender), IEncoder {
         emit SetMessenger(chainId, messenger);
     }
 
-    /// @notice Encodes a multichain action for an OP Stack L1CrossDomainMessenger.
+    /// @notice Encodes a multichain message for an OP Stack L1CrossDomainMessenger.
     /// @dev The L1CrossDomainMessenger is unique to each OP Stack chain.
     /// @dev The value is the sum of all call values, the messenger forwards all of it.
-    /// @dev The data is an array of calls behind a `crossDomainMessengerCall` function selector.
-    /// @param receiverHub Receiver Hub on the remote chain. MUST be set on SenderHub.
-    /// @param multichainAction Action to send to the OP Stack chain.
+    /// @dev The data is the message behind a `crossDomainMessengerCall` function selector.
+    /// @param chainId OP Stack chain the message targets.
+    /// @param receiverHub Receiver Hub on the remote chain.
+    /// @param value Sum of the values of the calls in the message.
+    /// @param multichainMessage Encoded `MultichainMessage` to send to the OP Stack chain.
     /// @return Bridge call(s) for SenderHub to make.
-    function encode(address receiverHub, MultichainAction calldata multichainAction)
-        public
-        view
-        returns (Call[] memory)
-    {
-        require(receiverHub != address(0x00), InvalidReceiverHub());
-
-        address messenger = messengers[multichainAction.chainId];
+    function encode(
+        uint256 chainId,
+        address receiverHub,
+        uint256 value,
+        bytes calldata multichainMessage
+    ) public view returns (Call[] memory) {
+        address messenger = messengers[chainId];
 
         require(messenger != address(0x00), BridgeNotSet());
-
-        uint256 value = 0;
-
-        for (uint256 i; i < multichainAction.calls.length; i++) {
-            value += multichainAction.calls[i].value;
-        }
 
         Call[] memory bridgeCalls = new Call[](1);
 
@@ -85,8 +79,7 @@ contract L1CrossDomainMessengerEncoder is Owned(msg.sender), IEncoder {
                 (
                     receiverHub,
                     abi.encodeCall(
-                        ICrossDomainMessengerCalls.crossDomainMessengerCall,
-                        (multichainAction.calls)
+                        ICrossDomainMessengerCalls.crossDomainMessengerCall, (multichainMessage)
                     ),
                     minGasLimit
                 )

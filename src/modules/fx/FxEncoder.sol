@@ -5,7 +5,6 @@ import {IFxRoot} from "src/interfaces/bridges/IFxRoot.sol";
 import {IEncoder} from "src/interfaces/modules/IEncoder.sol";
 import {FxError} from "src/modules/fx/FxError.sol";
 import {Call} from "src/types/Call.sol";
-import {MultichainAction} from "src/types/MultichainAction.sol";
 
 /// @title Polygon Fx Encoder.
 /// @notice Encodes message to send to FxRoot on Ethereum (Polygon's bridge).
@@ -18,7 +17,7 @@ contract FxEncoder is IEncoder {
     ///      which the FxChild cannot decode, and the action is lost.
     uint256 public constant MAX_STATE_SYNC_SIZE = 30_000;
 
-    /// @dev Bytes the FxRoot adds to a message whose length is a whole number of words. It syncs
+    /// @dev Bytes the FxRoot adds to a message padded to a whole number of words. It syncs
     ///      `abi.encode(msg.sender, receiver, message)`, three head words and the message's length.
     uint256 internal constant STATE_SYNC_OVERHEAD = 128;
 
@@ -26,26 +25,26 @@ contract FxEncoder is IEncoder {
         FX_ROOT = fxRoot;
     }
 
-    /// @notice Encodes a multichain action for the Polygon FxRoot.
-    /// @dev Call value MUST be zero. The state sync the FxRoot sends for the action MUST NOT be
+    /// @notice Encodes a multichain message for the Polygon FxRoot.
+    /// @dev Call value MUST be zero. The state sync the FxRoot sends for the message MUST NOT be
     ///      larger than `MAX_STATE_SYNC_SIZE`.
-    /// @param receiverHub Receiver Hub on the remote chain. MUST be set on SenderHub.
-    /// @param multichainAction Action to send to Polygon.
+    /// @dev An FxRoot reaches one chain, so the chain Id is ignored.
+    /// @param receiverHub Receiver Hub on the remote chain.
+    /// @param value Sum of the values of the calls in the message. MUST be zero.
+    /// @param multichainMessage Encoded `MultichainMessage` to send to Polygon.
     /// @return Bridge call(s) for SenderHub to make.
-    function encode(address receiverHub, MultichainAction calldata multichainAction)
+    function encode(uint256, address receiverHub, uint256 value, bytes calldata multichainMessage)
         public
         view
         returns (Call[] memory)
     {
-        require(receiverHub != address(0x00), InvalidReceiverHub());
+        require(value == 0, InvalidCallValue());
 
-        for (uint256 i; i < multichainAction.calls.length; ++i) {
-            require(multichainAction.calls[i].value == 0, InvalidCallValue());
-        }
-
-        bytes memory message = abi.encode(multichainAction.calls);
+        // Round the message up to whole words, as the state sync pads it.
+        // forge-lint: disable-next-line(divide-before-multiply)
+        uint256 paddedLength = ((multichainMessage.length + 31) / 32) * 32;
         require(
-            STATE_SYNC_OVERHEAD + message.length <= MAX_STATE_SYNC_SIZE, FxError.StateSyncTooLarge()
+            STATE_SYNC_OVERHEAD + paddedLength <= MAX_STATE_SYNC_SIZE, FxError.StateSyncTooLarge()
         );
 
         Call[] memory bridgeCalls = new Call[](1);
@@ -53,7 +52,7 @@ contract FxEncoder is IEncoder {
         bridgeCalls[0] = Call({
             target: FX_ROOT,
             value: 0,
-            data: abi.encodeCall(IFxRoot.sendMessageToChild, (receiverHub, message))
+            data: abi.encodeCall(IFxRoot.sendMessageToChild, (receiverHub, multichainMessage))
         });
 
         return bridgeCalls;

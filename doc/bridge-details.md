@@ -2,8 +2,8 @@
 
 The `SenderHub` pass calls into `Encoder` modules which return opaque bridge calls to forward the
 message to the `ReceiverHub`. The `ReceiverHub` passes encoded data by its selector to `Decoder`
-modules which validate the message, decode it back to the originally sent calls, then `ReceiverHub`
-makes those calls.
+modules which validate the message and return the originally sent `MultichainMessage`, then
+`ReceiverHub` makes its calls.
 
 Bridge architectures vary widely, though these systems are abstracted entirely from the `SenderHub`
 and `ReceiverHub` so any modules can be used and swapped. This document compares these architectural
@@ -44,7 +44,8 @@ chains. Wormhole and CCIP are attestation bridges using offchain signatures of
 ### Encoding Mechanism
 
 Each bridge has a unique function to call to bridge data. The `Encoder` modules on the `SenderHub`
-handle this. Within each bridge function is a `data` parameter containing the encoded calls.
+handle this. Within each bridge function is a `data` parameter containing the encoded
+`MultichainMessage`.
 
 > Note: Data sent to the bridge on L1 DOES NOT necessarily match data forwarded on L2.
 
@@ -112,7 +113,7 @@ Additionally, for some bridges, the original sender, `SenderHub`, must be valida
 ### Routing
 
 Native L2 bridges can only route from L1 to its respective L2, though attestation bridges may route
-to arbitrarily many chains, so `Encoder` and `Decoder` manage routing.
+to arbitrarily many chains, so the `Encoder` picks the bridge's route to the target chain.
 
 Some bridges also use unique chain identifiers that are not EIP-155 chain ID's. The multichain
 actions from `SenderHub` always use EIP-155 chain ID's so the details of chain identifiers are
@@ -121,12 +122,18 @@ abstracted away.
 | Bridge         | Chain ID Type    | Routing mechanism      |
 | -------------- | ---------------- | ---------------------- |
 | CCIP           | "Chain Selector" | Sending side parameter |
-| Wormhole       | EIP-155          | Embedded in payload    |
+| Wormhole       | EIP-155          | Not addressed          |
 | Arbitrum Orbit | EIP-155          | Intrinsic              |
 | OP Stack       | EIP-155          | Intrinsic              |
 | Polygon Fx     | EIP-155          | Intrinsic              |
 
-> Note: Wormhole has a non-EIP-155 chain identifier system, but we bypass this and use EIP-155.
+Every `MultichainMessage` is bound to an EIP-155 chain ID and a `ReceiverHub`, and the `ReceiverHub`
+reverts on a message bound elsewhere, whichever bridge carried it. A bridge that does not address
+its messages, such as Wormhole, needs no routing of its own.
+
+> Note: Wormhole has its own chain identifiers. The destination uses EIP-155 like every other
+> bridge, and the `WormholeDecoder` uses Wormhole's identifier only to check that a message was
+> published on Ethereum. See [Authentication](#authentication).
 
 ### Fees
 
@@ -157,18 +164,21 @@ also vary.
 
 ### Value
 
-Some bridges carry value, in Ether, with the message. For those that do allow it, the holding place
-for 
+Some bridges carry value, in Ether, with the message. For those that do, the table shows where the
+value is held while the message is failed, and who receives it if the bridge expires the message.
 
 The `Encoder` disallows non-zero value on bridges that do not allow it.
 
-| Bridge         | Non-zero Value | Holder while failed      | Receiver on expiry |
-| -------------- | -------------- | ------------------------ | ------------------ |
-| CCIP           | No             | -                        | -                  |
-| Wormhole       | No             | -                        | -                  |
-| Arbitrum Orbit | Yes            | Ticket's escrow          | `Timelock` alias   |
-| OP Stack       | Yes            | `L2CrossDomainMessenger` | -                  |
-| Polygon Fx     | No             | -                        | -                  |
+| Bridge         | Non-zero Value | Holder while failed      | Receiver on bridge expiry |
+| -------------- | -------------- | ------------------------ | ------------------------- |
+| CCIP           | No             | -                        | -                         |
+| Wormhole       | No             | -                        | -                         |
+| Arbitrum Orbit | Yes            | Ticket's escrow          | `Timelock` alias          |
+| OP Stack       | Yes            | `L2CrossDomainMessenger` | -                         |
+| Polygon Fx     | No             | -                        | -                         |
+
+The last column is for a message the bridge itself expires. A message delivered past its `deadline`
+leaves its value on the `ReceiverHub`, whichever bridge carried it.
 
 > See [Expiry](#expiry) for more about expiry semantics.
 
@@ -177,6 +187,13 @@ The `Encoder` disallows non-zero value on bridges that do not allow it.
 Some chains intrinsically sequence actions, while others require the user to constrain this
 externally to the bridge. Given the low frequency of actions, central authority (via `Timelock`),
 and relative simplicity of actions, we do not enforce sequencing.
+
+The `ReceiverHub` does keep an older message from overwriting a newer one. The `SenderHub` gives a
+message sent in a later block a later `deadline`. If the `ReceiverHub` has made the calls of a
+message with a later `deadline`, it makes no calls for the earlier message and logs it `Stale`. It
+never waits for a missing message. Messages from one `sendMultichainActions` call share a
+`deadline`, so they may run in either order. See
+[Reverts and dispositions](./receiver-hub.md#reverts-and-dispositions).
 
 > Note: Sequencing often serves as a more constrained replay protection mechanism. Since we do not
 > enforce sequencing, we also put [Replay Protection](#replay-protection) into its own scope.
@@ -208,9 +225,12 @@ required to check by the user's receiver contract. The `Decoder` abstracts this.
 
 ### Expiry
 
-Some bridges have message expiry, some do not. Only the Wormhole `Decoder` sets one, 14 days from
-when the message was published on L1. The CCIP `Decoder` sets none, and neither do the `Decoder`s
-for L2's, as their messages are automatically included.
+Every message has a `deadline`, which the `SenderHub` sets with `deadlineAt` when it sends the
+message, at least `messageTimeout` after the send. The `ReceiverHub` makes no calls for a message
+past its deadline and succeeds, so the message closes and any Ether it carries reaches the hub. See
+[Reverts and dispositions](./receiver-hub.md#reverts-and-dispositions).
+
+Some bridges also expire messages themselves:
 
 | Bridge         | A message expires |
 | -------------- | ----------------- |
@@ -242,3 +262,8 @@ execution context fails. Nonetheless, we document the system.
 | Arbitrum Orbit | Live ticket in escrow                 | `ArbRetryableTx.redeem`                       |
 | OP Stack       | Hash added to `failedMessages`        | `L2CrossDomainMessenger.relayMessage`         |
 | Polygon Fx     | Hash added to `failedStateSyncHashes` | `StateReceiver.replayFailedStateSyncWithData` |
+
+If a message is past its `deadline` or `Stale`, a retry succeeds without making the calls, so the
+bridge closes the message and accepts no further retry. A message becomes `Stale` once the
+`ReceiverHub` has made the calls of a message sent in a later block. See
+[Reverts and dispositions](./receiver-hub.md#reverts-and-dispositions).

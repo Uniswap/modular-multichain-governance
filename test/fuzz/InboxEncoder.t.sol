@@ -7,7 +7,7 @@ import {IEncoder} from "src/interfaces/modules/IEncoder.sol";
 import {IArbitrumCalls} from "src/modules/arbitrum-orbit/IArbitrumCalls.sol";
 import {InboxEncoder} from "src/modules/arbitrum-orbit/InboxEncoder.sol";
 import {Call} from "src/types/Call.sol";
-import {MultichainAction} from "src/types/MultichainAction.sol";
+import {MultichainMessage} from "src/types/MultichainMessage.sol";
 
 contract InboxEncoderFuzzTest is Test {
     address internal admin = vm.addr(101);
@@ -109,25 +109,28 @@ contract InboxEncoderFuzzTest is Test {
         vm.prank(admin);
         encoder.setGasParameters(gasLimit, maxFeePerGas, maxSubmissionCost);
 
-        MultichainAction memory action;
-        action.chainId = chainId;
-        action.calls = new Call[](8);
+        Call[] memory calls = new Call[](8);
 
         uint256 l2CallValue;
         for (uint256 i; i < 8; i++) {
             uint256 callValue = bound(callValues[i], 0, 10 ether);
             l2CallValue += callValue;
-            action.calls[i] = Call({target: vm.addr(i + 1), value: callValue, data: abi.encode(i)});
+            calls[i] = Call({target: vm.addr(i + 1), value: callValue, data: abi.encode(i)});
         }
 
-        Call[] memory bridgeCalls = encoder.encode(receiverHub, action);
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({
+                chainId: chainId, receiverHub: receiverHub, deadline: block.timestamp, calls: calls
+            })
+        );
 
-        uint256 gasValue = (gasLimit * maxFeePerGas) + maxSubmissionCost;
+        Call[] memory bridgeCalls =
+            encoder.encode(chainId, receiverHub, l2CallValue, multichainMessage);
 
         assertEq(bridgeCalls.length, 1);
         assertEq(bridgeCalls[0].target, inbox);
-        assertEq(bridgeCalls[0].value, l2CallValue + gasValue);
-        assertEq(bridgeCalls[0].value - l2CallValue, gasValue);
+        assertEq(bridgeCalls[0].value, l2CallValue + (gasLimit * maxFeePerGas) + maxSubmissionCost);
+        assertEq(bridgeCalls[0].value - l2CallValue, (gasLimit * maxFeePerGas) + maxSubmissionCost);
         assertEq(
             bridgeCalls[0].data,
             abi.encodeCall(
@@ -140,27 +143,51 @@ contract InboxEncoderFuzzTest is Test {
                     timelock,
                     gasLimit,
                     maxFeePerGas,
-                    abi.encodeCall(IArbitrumCalls.arbitrumCall, (action.calls))
+                    abi.encodeCall(IArbitrumCalls.arbitrumCall, (multichainMessage))
                 )
             )
         );
     }
 
-    function testFuzzEncodeReceiverHubZero(uint256 chainId, uint256 callCount) public {
-        callCount = bound(callCount, 0, 8);
+    function testFuzzEncodeCarriesMessageVerbatim(
+        address receiverHub,
+        uint256 chainId,
+        address inbox,
+        uint256 value,
+        bytes calldata multichainMessage
+    ) public {
+        if (receiverHub == address(0x00)) receiverHub = fixedReceiverHub;
+        if (inbox == address(0x00)) inbox = fixedInbox;
+
+        value = bound(value, 0, 100 ether);
 
         vm.prank(admin);
         InboxEncoder encoder = new InboxEncoder(timelock);
 
-        MultichainAction memory action;
-        action.chainId = chainId;
-        action.calls = new Call[](callCount);
-        for (uint256 i; i < callCount; i++) {
-            action.calls[i] = Call({target: vm.addr(i + 1), value: i, data: abi.encode(i)});
-        }
+        vm.prank(admin);
+        encoder.setInbox(chainId, inbox);
 
-        vm.expectRevert(IEncoder.InvalidReceiverHub.selector);
-        encoder.encode(address(0x00), action);
+        Call[] memory bridgeCalls = encoder.encode(chainId, receiverHub, value, multichainMessage);
+
+        assertEq(bridgeCalls.length, 1);
+        assertEq(bridgeCalls[0].target, inbox);
+        assertEq(bridgeCalls[0].value, value);
+        assertEq(
+            bridgeCalls[0].data,
+            abi.encodeCall(
+                IInbox.createRetryableTicket,
+                (
+                    receiverHub,
+                    value,
+                    0,
+                    timelock,
+                    timelock,
+                    0,
+                    0,
+                    abi.encodeCall(IArbitrumCalls.arbitrumCall, (multichainMessage))
+                )
+            )
+        );
     }
 
     function testFuzzEncodeBridgeNotSet(address receiverHub, uint256 chainId, uint256 callCount)
@@ -173,16 +200,20 @@ contract InboxEncoderFuzzTest is Test {
         vm.prank(admin);
         InboxEncoder encoder = new InboxEncoder(timelock);
 
-        MultichainAction memory action;
-        action.chainId = chainId;
-        action.calls = new Call[](callCount);
+        Call[] memory calls = new Call[](callCount);
         for (uint256 i; i < callCount; i++) {
-            action.calls[i] = Call({target: vm.addr(i + 1), value: i, data: abi.encode(i)});
+            calls[i] = Call({target: vm.addr(i + 1), value: i, data: abi.encode(i)});
         }
+
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({
+                chainId: chainId, receiverHub: receiverHub, deadline: block.timestamp, calls: calls
+            })
+        );
 
         assertEq(encoder.inboxes(chainId), address(0x00));
 
         vm.expectRevert(IEncoder.BridgeNotSet.selector);
-        encoder.encode(receiverHub, action);
+        encoder.encode(chainId, receiverHub, 0, multichainMessage);
     }
 }

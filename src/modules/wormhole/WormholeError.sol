@@ -4,7 +4,5 @@ pragma solidity ^0.8.37;
 library WormholeError {
     error ParseVerifyVM(string wormholeReason);
     error NotFromEthereum();
-    error Expired();
-    error NotToThisChain();
     error AlreadyConsumed();
 }
