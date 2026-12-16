@@ -17,8 +17,11 @@ interface ISenderHub {
     /// @param revertData Data reverted.
     error CallFail(address bridge, bytes revertData);
 
-    /// @notice Thrown when the message timeout is zero.
+    /// @notice Thrown when a message timeout is below `MIN_MESSAGE_TIMEOUT` or above 365 days.
     error InvalidMessageTimeout();
+
+    /// @notice Thrown when the minimum message timeout is zero.
+    error InvalidMinMessageTimeout();
 
     /// @notice Thrown when the owner does not accept the Ether withdrawn.
     error WithdrawFail();
@@ -48,10 +51,18 @@ interface ISenderHub {
     /// @param receiverHub Receiver hub on the remote chain.
     event SetReceiverHub(uint256 indexed chainId, address indexed receiverHub);
 
+    /// @notice Logged when the message timeout is set.
+    /// @param messageTimeout Message timeout, in seconds.
+    event SetMessageTimeout(uint256 messageTimeout);
+
+    /// @notice Lowest message timeout the hub accepts, set at deployment.
+    /// @return Minimum message timeout, in seconds.
+    function MIN_MESSAGE_TIMEOUT() external view returns (uint256);
+
     /// @notice Time after sending that a message stays executable.
-    /// @dev Each message's deadline is the timestamp it was sent at plus this timeout.
+    /// @dev Each message's deadline is the timestamp it was sent at plus the timeout at that time.
     /// @return Message timeout, in seconds.
-    function MESSAGE_TIMEOUT() external view returns (uint256);
+    function messageTimeout() external view returns (uint256);
 
     /// @notice Maps chain Id's to encoder modules.
     /// @param chainId Chain the encoder targets.
@@ -72,6 +83,12 @@ interface ISenderHub {
     /// @param chainId Chain Id.
     /// @param receiverHub Receiver hub.
     function setReceiverHub(uint256 chainId, address receiverHub) external;
+
+    /// @notice Sets the message timeout for messages sent from then on.
+    /// @dev Reverts with `InvalidMessageTimeout` if `newMessageTimeout` is below
+    ///      `MIN_MESSAGE_TIMEOUT` or above 365 days.
+    /// @param newMessageTimeout Message timeout, in seconds.
+    function setMessageTimeout(uint256 newMessageTimeout) external;
 
     /// @notice Sends the Ether balance to the owner.
     /// @dev The balance is what earlier sends were paid in excess of what their bridge calls spent.

@@ -13,6 +13,7 @@ import {MockEncoder} from "test/mocks/MockEncoder.sol";
 import {MockTarget} from "test/mocks/MockTarget.sol";
 
 contract SenderHubTest is Test {
+    uint256 internal constant MIN_MESSAGE_TIMEOUT = 7 days;
     uint256 internal constant MESSAGE_TIMEOUT = 14 days;
     uint256 internal constant SEND_TIMESTAMP = 1_800_000_000;
     SenderHub internal senderHub;
@@ -43,7 +44,7 @@ contract SenderHubTest is Test {
 
     function setUp() public {
         vm.prank(admin);
-        senderHub = new SenderHub(MESSAGE_TIMEOUT);
+        senderHub = new SenderHub(MIN_MESSAGE_TIMEOUT, MESSAGE_TIMEOUT);
 
         encoder = new MockEncoder();
         bridge = new MockTarget();
@@ -53,17 +54,123 @@ contract SenderHubTest is Test {
         vm.expectEmit();
         emit Owned.OwnershipTransferred(address(0x00), admin);
 
+        vm.expectEmit();
+        emit ISenderHub.SetMessageTimeout(MESSAGE_TIMEOUT);
+
         vm.prank(admin);
-        SenderHub fresh = new SenderHub(MESSAGE_TIMEOUT);
+        SenderHub fresh = new SenderHub(MIN_MESSAGE_TIMEOUT, MESSAGE_TIMEOUT);
 
         assertEq(fresh.owner(), admin);
-        assertEq(fresh.MESSAGE_TIMEOUT(), MESSAGE_TIMEOUT);
+        assertEq(fresh.MIN_MESSAGE_TIMEOUT(), MIN_MESSAGE_TIMEOUT);
+        assertEq(fresh.messageTimeout(), MESSAGE_TIMEOUT);
     }
 
-    function testConstructorZeroMessageTimeout() public {
+    function testConstructorMessageTimeoutAtMin() public {
+        vm.prank(admin);
+        SenderHub fresh = new SenderHub(MIN_MESSAGE_TIMEOUT, MIN_MESSAGE_TIMEOUT);
+
+        assertEq(fresh.messageTimeout(), MIN_MESSAGE_TIMEOUT);
+    }
+
+    function testConstructorMessageTimeoutBelowMin() public {
         vm.prank(admin);
         vm.expectRevert(ISenderHub.InvalidMessageTimeout.selector);
-        new SenderHub(0);
+        new SenderHub(MIN_MESSAGE_TIMEOUT, MIN_MESSAGE_TIMEOUT - 1);
+    }
+
+    function testConstructorMessageTimeoutAtMax() public {
+        vm.prank(admin);
+        SenderHub fresh = new SenderHub(MIN_MESSAGE_TIMEOUT, 365 days);
+
+        assertEq(fresh.messageTimeout(), 365 days);
+    }
+
+    function testConstructorMessageTimeoutAboveMax() public {
+        vm.prank(admin);
+        vm.expectRevert(ISenderHub.InvalidMessageTimeout.selector);
+        new SenderHub(MIN_MESSAGE_TIMEOUT, 365 days + 1);
+    }
+
+    function testConstructorMinMessageTimeoutAboveMax() public {
+        vm.prank(admin);
+        vm.expectRevert(ISenderHub.InvalidMessageTimeout.selector);
+        new SenderHub(365 days + 1, 365 days + 1);
+    }
+
+    function testConstructorZeroMinMessageTimeout() public {
+        vm.prank(admin);
+        vm.expectRevert(ISenderHub.InvalidMinMessageTimeout.selector);
+        new SenderHub(0, MESSAGE_TIMEOUT);
+    }
+
+    function testSetMessageTimeout() public {
+        vm.expectEmit(address(senderHub));
+        emit ISenderHub.SetMessageTimeout(MESSAGE_TIMEOUT * 2);
+
+        vm.prank(admin);
+        senderHub.setMessageTimeout(MESSAGE_TIMEOUT * 2);
+
+        assertEq(senderHub.messageTimeout(), MESSAGE_TIMEOUT * 2);
+    }
+
+    function testSetMessageTimeoutAtMin() public {
+        vm.expectEmit(address(senderHub));
+        emit ISenderHub.SetMessageTimeout(MIN_MESSAGE_TIMEOUT);
+
+        vm.prank(admin);
+        senderHub.setMessageTimeout(MIN_MESSAGE_TIMEOUT);
+
+        assertEq(senderHub.messageTimeout(), MIN_MESSAGE_TIMEOUT);
+    }
+
+    function testSetMessageTimeoutBelowMin() public {
+        vm.prank(admin);
+        vm.expectRevert(ISenderHub.InvalidMessageTimeout.selector);
+        senderHub.setMessageTimeout(MIN_MESSAGE_TIMEOUT - 1);
+
+        assertEq(senderHub.messageTimeout(), MESSAGE_TIMEOUT);
+    }
+
+    function testSetMessageTimeoutAtMax() public {
+        vm.expectEmit(address(senderHub));
+        emit ISenderHub.SetMessageTimeout(365 days);
+
+        vm.prank(admin);
+        senderHub.setMessageTimeout(365 days);
+
+        assertEq(senderHub.messageTimeout(), 365 days);
+    }
+
+    function testSetMessageTimeoutAboveMax() public {
+        vm.prank(admin);
+        vm.expectRevert(ISenderHub.InvalidMessageTimeout.selector);
+        senderHub.setMessageTimeout(365 days + 1);
+
+        assertEq(senderHub.messageTimeout(), MESSAGE_TIMEOUT);
+    }
+
+    function testSetMessageTimeoutMaxUint() public {
+        vm.prank(admin);
+        vm.expectRevert(ISenderHub.InvalidMessageTimeout.selector);
+        senderHub.setMessageTimeout(type(uint256).max);
+
+        assertEq(senderHub.messageTimeout(), MESSAGE_TIMEOUT);
+    }
+
+    function testSetMessageTimeoutZero() public {
+        vm.prank(admin);
+        vm.expectRevert(ISenderHub.InvalidMessageTimeout.selector);
+        senderHub.setMessageTimeout(0);
+
+        assertEq(senderHub.messageTimeout(), MESSAGE_TIMEOUT);
+    }
+
+    function testSetMessageTimeoutNotOwner() public {
+        vm.prank(bob);
+        vm.expectRevert("UNAUTHORIZED");
+        senderHub.setMessageTimeout(MESSAGE_TIMEOUT * 2);
+
+        assertEq(senderHub.messageTimeout(), MESSAGE_TIMEOUT);
     }
 
     function testSetEncoder() public {
@@ -263,6 +370,38 @@ contract SenderHubTest is Test {
             abi.decode(encoder.lastMultichainMessage(), (MultichainMessage));
 
         assertEq(decoded.deadline, SEND_TIMESTAMP + MESSAGE_TIMEOUT);
+    }
+
+    function testSendMultichainActionsDeadlineAfterSetMessageTimeout() public {
+        vm.prank(admin);
+        senderHub.setEncoder(CHAIN_ID, address(encoder));
+
+        vm.prank(admin);
+        senderHub.setReceiverHub(CHAIN_ID, receiverHub);
+
+        MultichainAction[] memory actions = new MultichainAction[](1);
+        actions[0].chainId = CHAIN_ID;
+        actions[0].calls = new Call[](0);
+
+        vm.warp(SEND_TIMESTAMP);
+
+        vm.prank(admin);
+        senderHub.sendMultichainActions(actions);
+
+        MultichainMessage memory first =
+            abi.decode(encoder.lastMultichainMessage(), (MultichainMessage));
+
+        vm.prank(admin);
+        senderHub.setMessageTimeout(MESSAGE_TIMEOUT * 2);
+
+        vm.prank(admin);
+        senderHub.sendMultichainActions(actions);
+
+        MultichainMessage memory second =
+            abi.decode(encoder.lastMultichainMessage(), (MultichainMessage));
+
+        assertEq(first.deadline, SEND_TIMESTAMP + MESSAGE_TIMEOUT);
+        assertEq(second.deadline, SEND_TIMESTAMP + MESSAGE_TIMEOUT * 2);
     }
 
     function testSendMultichainActionsBindsDestination() public {
@@ -1133,7 +1272,7 @@ contract SenderHubTest is Test {
     function testWithdrawOwnerRejectsEther() public {
         // The mock encoder has no `receive` or `fallback`, so it cannot take Ether.
         vm.prank(address(encoder));
-        SenderHub rejecting = new SenderHub(MESSAGE_TIMEOUT);
+        SenderHub rejecting = new SenderHub(MIN_MESSAGE_TIMEOUT, MESSAGE_TIMEOUT);
 
         vm.deal(address(rejecting), BRIDGE_VALUE);
 

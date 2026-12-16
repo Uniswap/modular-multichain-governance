@@ -12,10 +12,15 @@ import {MultichainMessage} from "src/types/MultichainMessage.sol";
 /// @notice Receives an array of MultichainAction's from governance, dispatches encoders, and sends
 ///         multichain actions to bridges based on each action's target chain Id.
 contract SenderHub is Owned(msg.sender), ISenderHub {
-    // TODO: decide with the team whether the timeout gets an owner-only setter instead of being
-    // immutable.
+    /// @dev Highest message timeout the hub accepts, which keeps `block.timestamp + messageTimeout`
+    ///      from overflowing.
+    uint256 internal constant MAX_MESSAGE_TIMEOUT = 365 days;
+
     /// @inheritdoc ISenderHub
-    uint256 public immutable MESSAGE_TIMEOUT;
+    uint256 public immutable MIN_MESSAGE_TIMEOUT;
+
+    /// @inheritdoc ISenderHub
+    uint256 public messageTimeout;
 
     /// @inheritdoc ISenderHub
     mapping(uint256 chainId => address) public encoders;
@@ -23,10 +28,17 @@ contract SenderHub is Owned(msg.sender), ISenderHub {
     /// @inheritdoc ISenderHub
     mapping(uint256 chainId => address) public receiverHubs;
 
-    constructor(uint256 messageTimeout) {
-        require(messageTimeout != 0, InvalidMessageTimeout());
+    constructor(uint256 minMessageTimeout, uint256 initialMessageTimeout) {
+        require(minMessageTimeout != 0, InvalidMinMessageTimeout());
 
-        MESSAGE_TIMEOUT = messageTimeout;
+        MIN_MESSAGE_TIMEOUT = minMessageTimeout;
+
+        _setMessageTimeout(initialMessageTimeout);
+    }
+
+    /// @inheritdoc ISenderHub
+    function setMessageTimeout(uint256 newMessageTimeout) public onlyOwner {
+        _setMessageTimeout(newMessageTimeout);
     }
 
     /// @inheritdoc ISenderHub
@@ -76,7 +88,7 @@ contract SenderHub is Owned(msg.sender), ISenderHub {
                     MultichainMessage({
                         chainId: chainId,
                         receiverHub: receiverHub,
-                        deadline: block.timestamp + MESSAGE_TIMEOUT,
+                        deadline: block.timestamp + messageTimeout,
                         calls: calls
                     })
                 );
@@ -99,5 +111,18 @@ contract SenderHub is Owned(msg.sender), ISenderHub {
                 emit MultichainMessageSent(chainId, bridge, messageHash, encoder);
             }
         }
+    }
+
+    /// @dev Sets the message timeout, reverting if it is below `MIN_MESSAGE_TIMEOUT` or above
+    ///      `MAX_MESSAGE_TIMEOUT`.
+    function _setMessageTimeout(uint256 newMessageTimeout) internal {
+        require(
+            newMessageTimeout >= MIN_MESSAGE_TIMEOUT && newMessageTimeout <= MAX_MESSAGE_TIMEOUT,
+            InvalidMessageTimeout()
+        );
+
+        messageTimeout = newMessageTimeout;
+
+        emit SetMessageTimeout(newMessageTimeout);
     }
 }

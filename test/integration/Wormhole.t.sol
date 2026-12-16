@@ -45,6 +45,7 @@ address constant AVALANCHE_POOL_MANAGER = 0x06380C0e0912312B5150364B9DC4542BA0Db
 ///         of one remote chain, where that chain's real core verifies it. Run once per chain by
 ///         the contracts below.
 abstract contract WormholeIntegrationTest is Test {
+    uint256 internal constant MIN_MESSAGE_TIMEOUT = 7 days;
     uint256 internal constant MESSAGE_TIMEOUT = 14 days;
 
     uint256 internal deadline;
@@ -116,7 +117,7 @@ abstract contract WormholeIntegrationTest is Test {
         deadline = block.timestamp + MESSAGE_TIMEOUT;
 
         vm.startPrank(admin);
-        senderHub = new SenderHub(MESSAGE_TIMEOUT);
+        senderHub = new SenderHub(MIN_MESSAGE_TIMEOUT, MESSAGE_TIMEOUT);
         encoder = new WormholeEncoder(MAINNET_WORMHOLE);
         vm.stopPrank();
 
@@ -1149,6 +1150,7 @@ contract WormholeAvalancheTest is
 /// @notice Sends one batch of multichain actions to every remote chain at once, through the one
 ///         Wormhole core on Ethereum, and relays each chain's message to its own fork.
 contract WormholeMultichainTest is Test {
+    uint256 internal constant MIN_MESSAGE_TIMEOUT = 7 days;
     uint256 internal constant MESSAGE_TIMEOUT = 14 days;
 
     uint256 internal deadline;
@@ -1183,7 +1185,7 @@ contract WormholeMultichainTest is Test {
         deadline = block.timestamp + MESSAGE_TIMEOUT;
 
         vm.startPrank(admin);
-        senderHub = new SenderHub(MESSAGE_TIMEOUT);
+        senderHub = new SenderHub(MIN_MESSAGE_TIMEOUT, MESSAGE_TIMEOUT);
         encoder = new WormholeEncoder(MAINNET_WORMHOLE);
         vm.stopPrank();
 

@@ -123,11 +123,12 @@ chain that has not happened yet. None of the five bridge decoders does. It lets 
 - **A pause.** A designated account on this chain pauses execution, and the decoder returns the
   messages it accepted with true once the pause ends.
 
-Each case needs a later call to the hub that carries the message again: another bridge's delivery,
-or a call the decoder answers from its own storage. That call logs `Expired` if it comes after the
-message's `deadline`. A decoder must return the whole message when it returns false, since the hub
-checks the message's chain and `ReceiverHub` first, and must revert on a message it does not
-accept.
+Each case needs a later call to the hub for the same message: another bridge's delivery, or a call
+the decoder answers from its own storage. That call logs `Expired` if it comes after the message's
+`deadline`, so a decoder's delay must end by that `deadline`, which the `SenderHub` set from its
+`messageTimeout` when it sent the message. A decoder must return the whole message when it returns
+false, since the hub checks the message's chain and `ReceiverHub` first, and must revert on a
+message it does not accept.
 
 ## Ether
 

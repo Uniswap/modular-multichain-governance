@@ -15,9 +15,16 @@ The owner sets two addresses per target chain ID.
 
 Each chain ID has one encoder, so changing a chain's bridge means pointing it at a different one.
 
-The deployer sets `MESSAGE_TIMEOUT`, the time a message stays executable after it is sent, as the
-constructor's argument. The constructor reverts with `InvalidMessageTimeout` if it is zero, which
-would expire every message not relayed in the block that sent it.
+The `messageTimeout` is the time a message stays executable after it is sent. It applies to every
+chain. The deployer sets `MIN_MESSAGE_TIMEOUT` and the first `messageTimeout` as the constructor's
+arguments, and the owner changes `messageTimeout` with `setMessageTimeout`. A change applies only to
+messages sent after it, since the hub sets each message's `deadline` when it sends the message.
+
+`setMessageTimeout` and the constructor revert with `InvalidMessageTimeout` if the timeout is below
+`MIN_MESSAGE_TIMEOUT` or above 365 days, and the constructor reverts with `InvalidMinMessageTimeout`
+if `MIN_MESSAGE_TIMEOUT` is zero. The minimum keeps the owner from setting a timeout so short that
+messages expire before the bridges deliver them. The maximum keeps
+`block.timestamp + messageTimeout` from overflowing, which would make every send revert.
 
 ## Sending
 
@@ -26,7 +33,7 @@ would expire every message not relayed in the block that sent it.
 1. Looks up the encoder for `action.chainId`, and reverts with `EncoderNotSet` if there is none.
 2. Looks up `receiverHubs[chainId]`, and reverts with `ReceiverHubNotSet` if there is none.
 3. Encodes the action's calls once as a `MultichainMessage` bound to `chainId` and
-   `receiverHubs[chainId]`, with `deadline` set to `block.timestamp + MESSAGE_TIMEOUT`, and sums
+   `receiverHubs[chainId]`, with `deadline` set to `block.timestamp + messageTimeout`, and sums
    their values.
 4. Calls `encoder.encode(chainId, receiverHubs[chainId], value, multichainMessage)`, which returns a
    list of `Call`s (`target`, `value`, `data`) addressed to the bridge. Encoders carry the message

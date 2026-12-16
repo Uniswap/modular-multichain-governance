@@ -218,8 +218,8 @@ required to check by the user's receiver contract. The `Decoder` abstracts this.
 
 ### Expiry
 
-Every message carries a `deadline`, which the `SenderHub` sets to the timestamp of the block that
-sent it plus `MESSAGE_TIMEOUT`. The `ReceiverHub` makes no calls for a message past its deadline
+Every message has a `deadline`, which the `SenderHub` sets to the timestamp of the block that sent
+it plus `messageTimeout`. The `ReceiverHub` makes no calls for a message past its deadline
 and succeeds, so the message closes and any Ether it carries reaches the hub. See
 [Reverts and dispositions](./receiver-hub.md#reverts-and-dispositions).
 

@@ -56,6 +56,7 @@ address constant AVALANCHE_POOL_MANAGER = 0x06380C0e0912312B5150364B9DC4542BA0Db
 ///         real OffRamp on a fork of one remote chain, which verifies it and calls a ReceiverHub
 ///         through that chain's Router. Run once per chain by the contracts below.
 abstract contract CCIPIntegrationTest is Test {
+    uint256 internal constant MIN_MESSAGE_TIMEOUT = 7 days;
     uint256 internal constant MESSAGE_TIMEOUT = 14 days;
 
     uint256 internal deadline;
@@ -163,7 +164,7 @@ abstract contract CCIPIntegrationTest is Test {
         deadline = block.timestamp + MESSAGE_TIMEOUT;
 
         vm.startPrank(admin);
-        senderHub = new SenderHub(MESSAGE_TIMEOUT);
+        senderHub = new SenderHub(MIN_MESSAGE_TIMEOUT, MESSAGE_TIMEOUT);
         encoder = new CCIPEncoder(MAINNET_ROUTER);
         vm.stopPrank();
 
@@ -1813,6 +1814,7 @@ contract CCIPAvalancheTest is
 /// @notice Sends one batch of multichain actions to every remote chain at once, through the one
 ///         CCIP Router on Ethereum, and relays each chain's message to its own fork.
 contract CCIPMultichainTest is Test {
+    uint256 internal constant MIN_MESSAGE_TIMEOUT = 7 days;
     uint256 internal constant MESSAGE_TIMEOUT = 14 days;
 
     uint256 internal deadline;
@@ -1864,7 +1866,7 @@ contract CCIPMultichainTest is Test {
         deadline = block.timestamp + MESSAGE_TIMEOUT;
 
         vm.startPrank(admin);
-        senderHub = new SenderHub(MESSAGE_TIMEOUT);
+        senderHub = new SenderHub(MIN_MESSAGE_TIMEOUT, MESSAGE_TIMEOUT);
         encoder = new CCIPEncoder(MAINNET_ROUTER);
         vm.stopPrank();
 

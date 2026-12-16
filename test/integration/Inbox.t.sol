@@ -37,6 +37,7 @@ address constant ARBITRUM_ONE_POOL_MANAGER = 0x360E68faCcca8cA495c1B759Fd9EEe466
 ///         one Arbitrum Orbit chain, then relays the retryable ticket to a ReceiverHub on a fork of
 ///         that chain. Run once per chain by the contracts below.
 abstract contract InboxIntegrationTest is Test {
+    uint256 internal constant MIN_MESSAGE_TIMEOUT = 7 days;
     uint256 internal constant MESSAGE_TIMEOUT = 14 days;
 
     uint256 internal deadline;
@@ -119,7 +120,7 @@ abstract contract InboxIntegrationTest is Test {
         deadline = block.timestamp + MESSAGE_TIMEOUT;
 
         vm.startPrank(admin);
-        senderHub = new SenderHub(MESSAGE_TIMEOUT);
+        senderHub = new SenderHub(MIN_MESSAGE_TIMEOUT, MESSAGE_TIMEOUT);
         encoder = new InboxEncoder(TIMELOCK);
         vm.stopPrank();
 
