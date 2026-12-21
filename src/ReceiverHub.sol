@@ -55,7 +55,7 @@ contract ReceiverHub is Owned(msg.sender), IReceiverHub {
 
         // Revert on a message bound to another chain or Receiver Hub, so that relaying one here
         // leaves no receipt.
-        require(decoded.chainId == block.chainid, NotToThisChain(decoded.chainId));
+        require(decoded.action.chainId == block.chainid, NotToThisChain(decoded.action.chainId));
         require(decoded.receiverHub == address(this), NotToReceiverHub(decoded.receiverHub));
 
         bytes32 disposition = CallsMade.selector;
@@ -71,7 +71,7 @@ contract ReceiverHub is Owned(msg.sender), IReceiverHub {
         }
 
         if (disposition == CallsMade.selector) {
-            Call[] memory calls = decoded.calls;
+            Call[] memory calls = decoded.action.calls;
 
             for (uint256 i; i < calls.length; i++) {
                 address target = calls[i].target;

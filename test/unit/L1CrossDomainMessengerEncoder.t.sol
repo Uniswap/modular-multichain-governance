@@ -12,6 +12,7 @@ import {
     L1CrossDomainMessengerEncoder
 } from "src/modules/optimism-messenger/L1CrossDomainMessengerEncoder.sol";
 import {Call} from "src/types/Call.sol";
+import {MultichainAction} from "src/types/MultichainAction.sol";
 import {MultichainMessage} from "src/types/MultichainMessage.sol";
 
 contract L1CrossDomainMessengerEncoderTest is Test {
@@ -153,7 +154,9 @@ contract L1CrossDomainMessengerEncoderTest is Test {
         calls[0] = Call({target: callTargetA, value: THIRD_VALUE, data: CALL_DATA});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: CHAIN_ID, receiverHub: receiverHub, deadline: block.timestamp, calls: calls
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                action: MultichainAction({chainId: CHAIN_ID, calls: calls})
             })
         );
 
@@ -181,10 +184,9 @@ contract L1CrossDomainMessengerEncoderTest is Test {
     function testEncodeBridgeNotSet() public {
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: CHAIN_ID,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
-                calls: new Call[](0)
+                action: MultichainAction({chainId: CHAIN_ID, calls: new Call[](0)})
             })
         );
 
@@ -200,10 +202,9 @@ contract L1CrossDomainMessengerEncoderTest is Test {
 
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: CHAIN_ID,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
-                calls: new Call[](0)
+                action: MultichainAction({chainId: CHAIN_ID, calls: new Call[](0)})
             })
         );
 
@@ -220,10 +221,9 @@ contract L1CrossDomainMessengerEncoderTest is Test {
 
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: CHAIN_ID,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
-                calls: new Call[](0)
+                action: MultichainAction({chainId: CHAIN_ID, calls: new Call[](0)})
             })
         );
 
@@ -240,10 +240,9 @@ contract L1CrossDomainMessengerEncoderTest is Test {
 
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: CHAIN_ID,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
-                calls: new Call[](0)
+                action: MultichainAction({chainId: CHAIN_ID, calls: new Call[](0)})
             })
         );
 
@@ -263,10 +262,9 @@ contract L1CrossDomainMessengerEncoderTest is Test {
 
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: CHAIN_ID,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
-                calls: new Call[](0)
+                action: MultichainAction({chainId: CHAIN_ID, calls: new Call[](0)})
             })
         );
 
@@ -299,7 +297,9 @@ contract L1CrossDomainMessengerEncoderTest is Test {
         calls[0] = Call({target: callTargetA, value: SECOND_VALUE, data: CALL_DATA});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: CHAIN_ID, receiverHub: receiverHub, deadline: block.timestamp, calls: calls
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                action: MultichainAction({chainId: CHAIN_ID, calls: calls})
             })
         );
 
@@ -317,7 +317,9 @@ contract L1CrossDomainMessengerEncoderTest is Test {
         calls[0] = Call({target: callTargetA, value: THIRD_VALUE, data: CALL_DATA});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: CHAIN_ID, receiverHub: receiverHub, deadline: block.timestamp, calls: calls
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                action: MultichainAction({chainId: CHAIN_ID, calls: calls})
             })
         );
 
@@ -354,7 +356,9 @@ contract L1CrossDomainMessengerEncoderTest is Test {
         calls[2] = Call({target: callTargetC, value: THIRD_VALUE, data: THIRD_DATA});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: CHAIN_ID, receiverHub: receiverHub, deadline: block.timestamp, calls: calls
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                action: MultichainAction({chainId: CHAIN_ID, calls: calls})
             })
         );
 
@@ -412,10 +416,9 @@ contract L1CrossDomainMessengerEncoderTest is Test {
 
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: CHAIN_ID,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
-                calls: new Call[](0)
+                action: MultichainAction({chainId: CHAIN_ID, calls: new Call[](0)})
             })
         );
 

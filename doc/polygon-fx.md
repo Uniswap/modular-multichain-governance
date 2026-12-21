@@ -72,8 +72,8 @@ intrinsic selector and the module defines no `fxCall()` wrapper.
 | Part                                                                   |    Bytes |
 | ---------------------------------------------------------------------- | -------: |
 | Header (the `FxRoot`'s caller, the target, an offset, a length)        |    `128` |
-| ABI encoding of a `MultichainMessage` of one call, before its calldata |    `352` |
-| Most calldata a single call can carry, padded to 32 byte words         | `29_504` |
+| ABI encoding of a `MultichainMessage` of one call, before its calldata |    `384` |
+| Most calldata a single call can carry, padded to 32 byte words         | `29_472` |
 | Largest state sync the encoder sends, sizes being whole words          | `29_984` |
 | State sync limit                                                       | `30_000` |
 

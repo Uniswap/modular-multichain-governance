@@ -8,6 +8,7 @@ import {IWormholeCalls} from "src/modules/wormhole/IWormholeCalls.sol";
 import {WormholeDecoder} from "src/modules/wormhole/WormholeDecoder.sol";
 import {WormholeError} from "src/modules/wormhole/WormholeError.sol";
 import {Call} from "src/types/Call.sol";
+import {MultichainAction} from "src/types/MultichainAction.sol";
 import {MultichainMessage} from "src/types/MultichainMessage.sol";
 import {MockWormhole} from "test/mocks/MockWormhole.sol";
 
@@ -69,10 +70,9 @@ contract WormholeDecoderTest is Test {
         calls[0] = Call({target: callTargetA, value: FIRST_VALUE, data: CALL_DATA});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: block.chainid,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
-                calls: calls
+                action: MultichainAction({chainId: block.chainid, calls: calls})
             })
         );
 
@@ -407,10 +407,9 @@ contract WormholeDecoderTest is Test {
         calls[0] = Call({target: callTargetA, value: 0, data: CALL_DATA});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: block.chainid,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
-                calls: calls
+                action: MultichainAction({chainId: block.chainid, calls: calls})
             })
         );
 

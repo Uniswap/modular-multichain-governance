@@ -7,6 +7,7 @@ import {IEncoder} from "src/interfaces/modules/IEncoder.sol";
 import {FxEncoder} from "src/modules/fx/FxEncoder.sol";
 import {FxError} from "src/modules/fx/FxError.sol";
 import {Call} from "src/types/Call.sol";
+import {MultichainAction} from "src/types/MultichainAction.sol";
 import {MultichainMessage} from "src/types/MultichainMessage.sol";
 
 contract FxEncoderFuzzTest is Test {
@@ -30,7 +31,9 @@ contract FxEncoderFuzzTest is Test {
         }
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: chainId, receiverHub: receiverHub, deadline: block.timestamp, calls: calls
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                action: MultichainAction({chainId: chainId, calls: calls})
             })
         );
 
@@ -102,16 +105,15 @@ contract FxEncoderFuzzTest is Test {
         }
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: CHAIN_ID,
                 receiverHub: fixedReceiverHub,
                 deadline: block.timestamp,
-                calls: calls
+                action: MultichainAction({chainId: CHAIN_ID, calls: calls})
             })
         );
 
-        // The state sync is 320 bytes without calls, and each call adds 160 bytes and its data,
+        // The state sync is 352 bytes without calls, and each call adds 160 bytes and its data,
         // padded to a word.
-        uint256 stateSyncSize = 320 + (callCount * (160 + ((dataLength + 31) / 32) * 32));
+        uint256 stateSyncSize = 352 + (callCount * (160 + ((dataLength + 31) / 32) * 32));
 
         assertEq(
             abi.encode(address(this), fixedReceiverHub, multichainMessage).length, stateSyncSize
@@ -143,10 +145,9 @@ contract FxEncoderFuzzTest is Test {
         }
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: CHAIN_ID,
                 receiverHub: fixedReceiverHub,
                 deadline: block.timestamp,
-                calls: calls
+                action: MultichainAction({chainId: CHAIN_ID, calls: calls})
             })
         );
 

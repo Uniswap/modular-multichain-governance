@@ -11,6 +11,7 @@ import {
 } from "src/modules/ccip/IAny2EVMMessageReceiver.sol";
 import {EVMTokenAmount} from "src/modules/ccip/IRouterClient.sol";
 import {Call} from "src/types/Call.sol";
+import {MultichainAction} from "src/types/MultichainAction.sol";
 import {MultichainMessage} from "src/types/MultichainMessage.sol";
 
 contract CCIPDecoderFuzzTest is Test {
@@ -54,10 +55,9 @@ contract CCIPDecoderFuzzTest is Test {
 
             multichainMessage = abi.encode(
                 MultichainMessage({
-                    chainId: block.chainid,
                     receiverHub: receiverHub,
                     deadline: block.timestamp,
-                    calls: calls
+                    action: MultichainAction({chainId: block.chainid, calls: calls})
                 })
             );
         }

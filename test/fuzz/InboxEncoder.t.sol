@@ -7,6 +7,7 @@ import {IEncoder} from "src/interfaces/modules/IEncoder.sol";
 import {IArbitrumCalls} from "src/modules/arbitrum-orbit/IArbitrumCalls.sol";
 import {InboxEncoder} from "src/modules/arbitrum-orbit/InboxEncoder.sol";
 import {Call} from "src/types/Call.sol";
+import {MultichainAction} from "src/types/MultichainAction.sol";
 import {MultichainMessage} from "src/types/MultichainMessage.sol";
 
 contract InboxEncoderFuzzTest is Test {
@@ -120,7 +121,9 @@ contract InboxEncoderFuzzTest is Test {
 
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: chainId, receiverHub: receiverHub, deadline: block.timestamp, calls: calls
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                action: MultichainAction({chainId: chainId, calls: calls})
             })
         );
 
@@ -207,7 +210,9 @@ contract InboxEncoderFuzzTest is Test {
 
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: chainId, receiverHub: receiverHub, deadline: block.timestamp, calls: calls
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                action: MultichainAction({chainId: chainId, calls: calls})
             })
         );
 

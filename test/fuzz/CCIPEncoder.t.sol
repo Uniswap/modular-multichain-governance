@@ -6,6 +6,7 @@ import {IEncoder} from "src/interfaces/modules/IEncoder.sol";
 import {CCIPEncoder} from "src/modules/ccip/CCIPEncoder.sol";
 import {EVM2AnyMessage, EVMTokenAmount, IRouterClient} from "src/modules/ccip/IRouterClient.sol";
 import {Call} from "src/types/Call.sol";
+import {MultichainAction} from "src/types/MultichainAction.sol";
 import {MultichainMessage} from "src/types/MultichainMessage.sol";
 import {MockRouter} from "test/mocks/MockRouter.sol";
 
@@ -79,7 +80,9 @@ contract CCIPEncoderFuzzTest is Test {
         }
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: chainId, receiverHub: receiverHub, deadline: block.timestamp, calls: calls
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                action: MultichainAction({chainId: chainId, calls: calls})
             })
         );
 
@@ -157,10 +160,9 @@ contract CCIPEncoderFuzzTest is Test {
         }
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: CHAIN_ID,
                 receiverHub: fixedReceiverHub,
                 deadline: block.timestamp,
-                calls: calls
+                action: MultichainAction({chainId: CHAIN_ID, calls: calls})
             })
         );
 

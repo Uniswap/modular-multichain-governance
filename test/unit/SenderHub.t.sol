@@ -284,10 +284,9 @@ contract SenderHubTest is Test {
         bytes32 messageHash = keccak256(
             abi.encode(
                 MultichainMessage({
-                    chainId: actions[0].chainId,
                     receiverHub: senderHub.receiverHubs(actions[0].chainId),
                     deadline: block.timestamp + MESSAGE_TIMEOUT,
-                    calls: actions[0].calls
+                    action: MultichainAction({chainId: actions[0].chainId, calls: actions[0].calls})
                 })
             )
         );
@@ -308,10 +307,9 @@ contract SenderHubTest is Test {
             encoder.lastMultichainMessage(),
             abi.encode(
                 MultichainMessage({
-                    chainId: actions[0].chainId,
                     receiverHub: senderHub.receiverHubs(actions[0].chainId),
                     deadline: block.timestamp + MESSAGE_TIMEOUT,
-                    calls: actions[0].calls
+                    action: MultichainAction({chainId: actions[0].chainId, calls: actions[0].calls})
                 })
             )
         );
@@ -341,13 +339,52 @@ contract SenderHubTest is Test {
             encoder.lastMultichainMessage(),
             abi.encode(
                 MultichainMessage({
-                    chainId: actions[0].chainId,
                     receiverHub: senderHub.receiverHubs(actions[0].chainId),
                     deadline: block.timestamp + MESSAGE_TIMEOUT,
-                    calls: actions[0].calls
+                    action: MultichainAction({chainId: actions[0].chainId, calls: actions[0].calls})
                 })
             )
         );
+    }
+
+    function testSendMultichainActionsMessageLayout() public {
+        vm.prank(admin);
+        senderHub.setEncoder(CHAIN_ID, address(encoder));
+
+        vm.prank(admin);
+        senderHub.setReceiverHub(CHAIN_ID, receiverHub);
+
+        MultichainAction[] memory actions = new MultichainAction[](1);
+        actions[0].chainId = CHAIN_ID;
+        actions[0].calls = new Call[](1);
+        actions[0].calls[0] = Call({target: actionTarget, value: BRIDGE_VALUE, data: ACTION_DATA});
+
+        vm.warp(SEND_TIMESTAMP);
+
+        vm.prank(admin);
+        senderHub.sendMultichainActions(actions);
+
+        bytes memory expected = bytes.concat(
+            abi.encode(
+                uint256(0x20),
+                receiverHub,
+                SEND_TIMESTAMP + MESSAGE_TIMEOUT,
+                uint256(0x60),
+                CHAIN_ID,
+                uint256(0x40),
+                uint256(1)
+            ),
+            abi.encode(
+                uint256(0x20),
+                actionTarget,
+                BRIDGE_VALUE,
+                uint256(0x60),
+                uint256(ACTION_DATA.length),
+                bytes32(ACTION_DATA)
+            )
+        );
+
+        assertEq(encoder.lastMultichainMessage(), expected);
     }
 
     function testSendMultichainActionsSetsDeadline() public {
@@ -422,11 +459,11 @@ contract SenderHubTest is Test {
         MultichainMessage memory decoded =
             abi.decode(encoder.lastMultichainMessage(), (MultichainMessage));
 
-        assertEq(decoded.chainId, OTHER_CHAIN_ID);
+        assertEq(decoded.action.chainId, OTHER_CHAIN_ID);
         assertEq(decoded.receiverHub, otherReceiverHub);
         assertEq(encoder.lastReceiverHub(), otherReceiverHub);
-        assertEq(decoded.calls.length, 1);
-        assertEq(decoded.calls[0].data, ACTION_DATA);
+        assertEq(decoded.action.calls.length, 1);
+        assertEq(decoded.action.calls[0].data, ACTION_DATA);
     }
 
     function testSendMultichainActionsEmitsMessageHash() public {
@@ -603,10 +640,9 @@ contract SenderHubTest is Test {
         bytes32 messageHash = keccak256(
             abi.encode(
                 MultichainMessage({
-                    chainId: actions[0].chainId,
                     receiverHub: senderHub.receiverHubs(actions[0].chainId),
                     deadline: block.timestamp + MESSAGE_TIMEOUT,
-                    calls: actions[0].calls
+                    action: MultichainAction({chainId: actions[0].chainId, calls: actions[0].calls})
                 })
             )
         );
@@ -687,10 +723,11 @@ contract SenderHubTest is Test {
             keccak256(
                 abi.encode(
                     MultichainMessage({
-                        chainId: actions[0].chainId,
                         receiverHub: senderHub.receiverHubs(actions[0].chainId),
                         deadline: block.timestamp + MESSAGE_TIMEOUT,
-                        calls: actions[0].calls
+                        action: MultichainAction({
+                            chainId: actions[0].chainId, calls: actions[0].calls
+                        })
                     })
                 )
             ),
@@ -703,10 +740,11 @@ contract SenderHubTest is Test {
             keccak256(
                 abi.encode(
                     MultichainMessage({
-                        chainId: actions[1].chainId,
                         receiverHub: senderHub.receiverHubs(actions[1].chainId),
                         deadline: block.timestamp + MESSAGE_TIMEOUT,
-                        calls: actions[1].calls
+                        action: MultichainAction({
+                            chainId: actions[1].chainId, calls: actions[1].calls
+                        })
                     })
                 )
             ),
@@ -719,10 +757,11 @@ contract SenderHubTest is Test {
             keccak256(
                 abi.encode(
                     MultichainMessage({
-                        chainId: actions[2].chainId,
                         receiverHub: senderHub.receiverHubs(actions[2].chainId),
                         deadline: block.timestamp + MESSAGE_TIMEOUT,
-                        calls: actions[2].calls
+                        action: MultichainAction({
+                            chainId: actions[2].chainId, calls: actions[2].calls
+                        })
                     })
                 )
             ),
@@ -784,10 +823,9 @@ contract SenderHubTest is Test {
             encoder.lastMultichainMessage(),
             abi.encode(
                 MultichainMessage({
-                    chainId: actions[0].chainId,
                     receiverHub: senderHub.receiverHubs(actions[0].chainId),
                     deadline: block.timestamp + MESSAGE_TIMEOUT,
-                    calls: actions[0].calls
+                    action: MultichainAction({chainId: actions[0].chainId, calls: actions[0].calls})
                 })
             )
         );
@@ -798,10 +836,9 @@ contract SenderHubTest is Test {
             encoderB.lastMultichainMessage(),
             abi.encode(
                 MultichainMessage({
-                    chainId: actions[1].chainId,
                     receiverHub: senderHub.receiverHubs(actions[1].chainId),
                     deadline: block.timestamp + MESSAGE_TIMEOUT,
-                    calls: actions[1].calls
+                    action: MultichainAction({chainId: actions[1].chainId, calls: actions[1].calls})
                 })
             )
         );
@@ -812,10 +849,9 @@ contract SenderHubTest is Test {
             encoderC.lastMultichainMessage(),
             abi.encode(
                 MultichainMessage({
-                    chainId: actions[2].chainId,
                     receiverHub: senderHub.receiverHubs(actions[2].chainId),
                     deadline: block.timestamp + MESSAGE_TIMEOUT,
-                    calls: actions[2].calls
+                    action: MultichainAction({chainId: actions[2].chainId, calls: actions[2].calls})
                 })
             )
         );
@@ -841,10 +877,9 @@ contract SenderHubTest is Test {
         bytes32 messageHash = keccak256(
             abi.encode(
                 MultichainMessage({
-                    chainId: actions[0].chainId,
                     receiverHub: senderHub.receiverHubs(actions[0].chainId),
                     deadline: block.timestamp + MESSAGE_TIMEOUT,
-                    calls: actions[0].calls
+                    action: MultichainAction({chainId: actions[0].chainId, calls: actions[0].calls})
                 })
             )
         );

@@ -8,6 +8,7 @@ import {IEncoder} from "src/interfaces/modules/IEncoder.sol";
 import {IArbitrumCalls} from "src/modules/arbitrum-orbit/IArbitrumCalls.sol";
 import {InboxEncoder} from "src/modules/arbitrum-orbit/InboxEncoder.sol";
 import {Call} from "src/types/Call.sol";
+import {MultichainAction} from "src/types/MultichainAction.sol";
 import {MultichainMessage} from "src/types/MultichainMessage.sol";
 
 contract InboxEncoderTest is Test {
@@ -151,7 +152,9 @@ contract InboxEncoderTest is Test {
         calls[0] = Call({target: callTargetA, value: THIRD_VALUE, data: FIRST_DATA});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: CHAIN_ID, receiverHub: receiverHub, deadline: block.timestamp, calls: calls
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                action: MultichainAction({chainId: CHAIN_ID, calls: calls})
             })
         );
 
@@ -191,7 +194,9 @@ contract InboxEncoderTest is Test {
         calls[1] = Call({target: callTargetB, value: SECOND_VALUE, data: SECOND_DATA});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: CHAIN_ID, receiverHub: receiverHub, deadline: block.timestamp, calls: calls
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                action: MultichainAction({chainId: CHAIN_ID, calls: calls})
             })
         );
 
@@ -259,10 +264,9 @@ contract InboxEncoderTest is Test {
 
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: CHAIN_ID,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
-                calls: new Call[](0)
+                action: MultichainAction({chainId: CHAIN_ID, calls: new Call[](0)})
             })
         );
 
@@ -278,10 +282,9 @@ contract InboxEncoderTest is Test {
 
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: CHAIN_ID,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
-                calls: new Call[](0)
+                action: MultichainAction({chainId: CHAIN_ID, calls: new Call[](0)})
             })
         );
 
@@ -298,10 +301,9 @@ contract InboxEncoderTest is Test {
 
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: CHAIN_ID,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
-                calls: new Call[](0)
+                action: MultichainAction({chainId: CHAIN_ID, calls: new Call[](0)})
             })
         );
 
@@ -318,10 +320,9 @@ contract InboxEncoderTest is Test {
 
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: CHAIN_ID,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
-                calls: new Call[](0)
+                action: MultichainAction({chainId: CHAIN_ID, calls: new Call[](0)})
             })
         );
 
@@ -354,7 +355,9 @@ contract InboxEncoderTest is Test {
         calls[0] = Call({target: callTargetA, value: THIRD_VALUE, data: FIRST_DATA});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: CHAIN_ID, receiverHub: receiverHub, deadline: block.timestamp, calls: calls
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                action: MultichainAction({chainId: CHAIN_ID, calls: calls})
             })
         );
 
@@ -393,7 +396,9 @@ contract InboxEncoderTest is Test {
         calls[2] = Call({target: callTargetC, value: THIRD_VALUE, data: THIRD_DATA});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: CHAIN_ID, receiverHub: receiverHub, deadline: block.timestamp, calls: calls
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                action: MultichainAction({chainId: CHAIN_ID, calls: calls})
             })
         );
 
@@ -429,7 +434,9 @@ contract InboxEncoderTest is Test {
         calls[0] = Call({target: callTargetA, value: THIRD_VALUE, data: FIRST_DATA});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: CHAIN_ID, receiverHub: receiverHub, deadline: block.timestamp, calls: calls
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                action: MultichainAction({chainId: CHAIN_ID, calls: calls})
             })
         );
 
@@ -448,10 +455,9 @@ contract InboxEncoderTest is Test {
 
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: CHAIN_ID,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
-                calls: new Call[](0)
+                action: MultichainAction({chainId: CHAIN_ID, calls: new Call[](0)})
             })
         );
 
@@ -470,7 +476,9 @@ contract InboxEncoderTest is Test {
         calls[0] = Call({target: callTargetA, value: 1, data: ""});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: CHAIN_ID, receiverHub: receiverHub, deadline: block.timestamp, calls: calls
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                action: MultichainAction({chainId: CHAIN_ID, calls: calls})
             })
         );
 
@@ -484,10 +492,9 @@ contract InboxEncoderTest is Test {
 
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: CHAIN_ID,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
-                calls: new Call[](0)
+                action: MultichainAction({chainId: CHAIN_ID, calls: new Call[](0)})
             })
         );
 
@@ -506,10 +513,9 @@ contract InboxEncoderTest is Test {
 
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: CHAIN_ID,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
-                calls: new Call[](0)
+                action: MultichainAction({chainId: CHAIN_ID, calls: new Call[](0)})
             })
         );
 

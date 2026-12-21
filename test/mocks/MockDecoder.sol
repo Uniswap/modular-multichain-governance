@@ -3,6 +3,7 @@ pragma solidity ^0.8.37;
 
 import {IDecoder} from "src/interfaces/modules/IDecoder.sol";
 import {Call} from "src/types/Call.sol";
+import {MultichainAction} from "src/types/MultichainAction.sol";
 import {MultichainMessage} from "src/types/MultichainMessage.sol";
 
 contract MockDecoder is IDecoder {
@@ -64,10 +65,11 @@ contract MockDecoder is IDecoder {
 
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: block.chainid,
                 receiverHub: msg.sender,
                 deadline: type(uint256).max,
-                calls: abi.decode(_returnCalls, (Call[]))
+                action: MultichainAction({
+                    chainId: block.chainid, calls: abi.decode(_returnCalls, (Call[]))
+                })
             })
         );
 

@@ -86,8 +86,8 @@ The limit is the portal's, on the data of the deposit, which is the whole `relay
 | `crossDomainMessengerCall` selector, padded to a 32 byte word          |      `32` |
 | Offset and length of the `multichainMessage` argument                  |      `64` |
 | Left for the encoded `MultichainMessage`                               | `119_648` |
-| ABI encoding of a `MultichainMessage` of one call, before its calldata |     `352` |
-| Most calldata a single call can carry, padded to 32 byte words         | `119_296` |
+| ABI encoding of a `MultichainMessage` of one call, before its calldata |     `384` |
+| Most calldata a single call can carry, padded to 32 byte words         | `119_264` |
 | Total deposit data limit                                               | `120_000` |
 
 Everything after the first `228` bytes is padded to 32 byte words, so the last `28` bytes under the

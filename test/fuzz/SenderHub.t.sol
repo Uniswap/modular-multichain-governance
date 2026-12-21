@@ -333,10 +333,9 @@ contract SenderHubFuzzTest is Test {
             encoder.lastMultichainMessage(),
             abi.encode(
                 MultichainMessage({
-                    chainId: actions[0].chainId,
                     receiverHub: senderHub.receiverHubs(actions[0].chainId),
                     deadline: block.timestamp + MESSAGE_TIMEOUT,
-                    calls: actions[0].calls
+                    action: MultichainAction({chainId: actions[0].chainId, calls: actions[0].calls})
                 })
             )
         );
@@ -380,10 +379,11 @@ contract SenderHubFuzzTest is Test {
             keccak256(
                 abi.encode(
                     MultichainMessage({
-                        chainId: actions[0].chainId,
                         receiverHub: senderHub.receiverHubs(actions[0].chainId),
                         deadline: block.timestamp + MESSAGE_TIMEOUT,
-                        calls: actions[0].calls
+                        action: MultichainAction({
+                            chainId: actions[0].chainId, calls: actions[0].calls
+                        })
                     })
                 )
             ),

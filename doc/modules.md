@@ -21,11 +21,15 @@ struct Call {
     bytes data;
 }
 
-struct MultichainMessage {
+struct MultichainAction {
     uint256 chainId;
+    Call[] calls;
+}
+
+struct MultichainMessage {
     address receiverHub;
     uint256 deadline;
-    Call[] calls;
+    MultichainAction action;
 }
 
 interface IEncoder {

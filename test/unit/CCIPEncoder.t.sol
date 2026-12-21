@@ -7,6 +7,7 @@ import {IEncoder} from "src/interfaces/modules/IEncoder.sol";
 import {CCIPEncoder} from "src/modules/ccip/CCIPEncoder.sol";
 import {EVM2AnyMessage, EVMTokenAmount, IRouterClient} from "src/modules/ccip/IRouterClient.sol";
 import {Call} from "src/types/Call.sol";
+import {MultichainAction} from "src/types/MultichainAction.sol";
 import {MultichainMessage} from "src/types/MultichainMessage.sol";
 import {MockRouter} from "test/mocks/MockRouter.sol";
 
@@ -113,7 +114,9 @@ contract CCIPEncoderTest is Test {
         calls[0] = Call({target: callTargetA, value: 0, data: CALL_DATA});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: CHAIN_ID, receiverHub: receiverHub, deadline: block.timestamp, calls: calls
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                action: MultichainAction({chainId: CHAIN_ID, calls: calls})
             })
         );
 
@@ -166,7 +169,9 @@ contract CCIPEncoderTest is Test {
         calls[0] = Call({target: callTargetA, value: 1, data: CALL_DATA});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: CHAIN_ID, receiverHub: receiverHub, deadline: block.timestamp, calls: calls
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                action: MultichainAction({chainId: CHAIN_ID, calls: calls})
             })
         );
 
@@ -184,7 +189,9 @@ contract CCIPEncoderTest is Test {
         calls[0] = Call({target: callTargetA, value: 1, data: CALL_DATA});
         bytes memory valueBearing = abi.encode(
             MultichainMessage({
-                chainId: CHAIN_ID, receiverHub: receiverHub, deadline: block.timestamp, calls: calls
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                action: MultichainAction({chainId: CHAIN_ID, calls: calls})
             })
         );
 
@@ -197,10 +204,9 @@ contract CCIPEncoderTest is Test {
 
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: CHAIN_ID,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
-                calls: new Call[](0)
+                action: MultichainAction({chainId: CHAIN_ID, calls: new Call[](0)})
             })
         );
 
@@ -226,10 +232,9 @@ contract CCIPEncoderTest is Test {
 
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: CHAIN_ID,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
-                calls: new Call[](0)
+                action: MultichainAction({chainId: CHAIN_ID, calls: new Call[](0)})
             })
         );
 
@@ -260,7 +265,9 @@ contract CCIPEncoderTest is Test {
         calls[2] = Call({target: callTargetC, value: 0, data: ""});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: CHAIN_ID, receiverHub: receiverHub, deadline: block.timestamp, calls: calls
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                action: MultichainAction({chainId: CHAIN_ID, calls: calls})
             })
         );
 
@@ -287,10 +294,9 @@ contract CCIPEncoderTest is Test {
 
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: CHAIN_ID,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
-                calls: new Call[](0)
+                action: MultichainAction({chainId: CHAIN_ID, calls: new Call[](0)})
             })
         );
 
@@ -307,10 +313,9 @@ contract CCIPEncoderTest is Test {
 
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: CHAIN_ID,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
-                calls: new Call[](0)
+                action: MultichainAction({chainId: CHAIN_ID, calls: new Call[](0)})
             })
         );
 
@@ -327,10 +332,9 @@ contract CCIPEncoderTest is Test {
 
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: CHAIN_ID,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
-                calls: new Call[](0)
+                action: MultichainAction({chainId: CHAIN_ID, calls: new Call[](0)})
             })
         );
 
@@ -349,10 +353,9 @@ contract CCIPEncoderTest is Test {
 
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: CHAIN_ID,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
-                calls: new Call[](0)
+                action: MultichainAction({chainId: CHAIN_ID, calls: new Call[](0)})
             })
         );
 
@@ -365,10 +368,9 @@ contract CCIPEncoderTest is Test {
     function testEstimateGas() public view {
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: CHAIN_ID,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
-                calls: new Call[](0)
+                action: MultichainAction({chainId: CHAIN_ID, calls: new Call[](0)})
             })
         );
 

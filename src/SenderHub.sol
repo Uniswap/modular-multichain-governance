@@ -86,10 +86,9 @@ contract SenderHub is Owned(msg.sender), ISenderHub {
 
                 bytes memory multichainMessage = abi.encode(
                     MultichainMessage({
-                        chainId: chainId,
                         receiverHub: receiverHub,
                         deadline: block.timestamp + messageTimeout,
-                        calls: calls
+                        action: actions[i]
                     })
                 );
                 messageHash = keccak256(multichainMessage);

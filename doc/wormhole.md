@@ -87,7 +87,7 @@ around the payload:
 | Header (a version, a guardian set index and a signature count)                          |   `6` |
 | Signatures (thirteen, 66 bytes each)                                                    | `858` |
 | Body before the payload                                                                 |  `51` |
-| ABI encoding of a `MultichainMessage` of one call, before its calldata                  | `352` |
+| ABI encoding of a `MultichainMessage` of one call, before its calldata                  | `384` |
 
 ### Authentication
 

@@ -10,6 +10,7 @@ import {
     L1CrossDomainMessengerDecoder
 } from "src/modules/optimism-messenger/L1CrossDomainMessengerDecoder.sol";
 import {Call} from "src/types/Call.sol";
+import {MultichainAction} from "src/types/MultichainAction.sol";
 import {MultichainMessage} from "src/types/MultichainMessage.sol";
 import {MockMessenger} from "test/mocks/MockMessenger.sol";
 
@@ -58,10 +59,9 @@ contract L1CrossDomainMessengerDecoderFuzzTest is Test {
 
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: block.chainid,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
-                calls: calls
+                action: MultichainAction({chainId: block.chainid, calls: calls})
             })
         );
 

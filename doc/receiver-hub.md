@@ -39,10 +39,10 @@ and open to any caller. For each message it:
 1. Looks up the decoder for `msg.sig`, and reverts with `NoDecoderForSelector(selector)` if there is
    none.
 2. Calls `decoder.decode(msg.sender, msg.data)`, which checks the message and returns the
-   encoded `MultichainMessage`, whose `calls` are a list of `Call`s (`target`, `value`, `data`),
-   and `ready`, whether the hub should make the calls now.
-3. Reverts with `NotToThisChain(chainId)` unless the message's `chainId` is `block.chainid`, then
-   with `NotToReceiverHub(receiverHub)` unless its `receiverHub` is this hub.
+   encoded `MultichainMessage`, whose `action` holds the `chainId` and the `calls`, a list of
+   `Call`s (`target`, `value`, `data`), and `ready`, whether the hub should make the calls now.
+3. Reverts with `NotToThisChain(chainId)` unless the action's `chainId` is `block.chainid`, then
+   with `NotToReceiverHub(receiverHub)` unless the message's `receiverHub` is this hub.
 4. Makes each call in order with its value, and reverts with `CallFail(target, revertData)` if one
    fails. It skips this step if `block.timestamp` is past the message's `deadline`, or if `ready`
    is false.

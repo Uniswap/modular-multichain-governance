@@ -6,6 +6,7 @@ import {IFxMessageProcessor} from "src/interfaces/bridges/IFxMessageProcessor.so
 import {IDecoder} from "src/interfaces/modules/IDecoder.sol";
 import {FxDecoder} from "src/modules/fx/FxDecoder.sol";
 import {Call} from "src/types/Call.sol";
+import {MultichainAction} from "src/types/MultichainAction.sol";
 import {MultichainMessage} from "src/types/MultichainMessage.sol";
 
 contract FxDecoderFuzzTest is Test {
@@ -41,10 +42,9 @@ contract FxDecoderFuzzTest is Test {
 
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: block.chainid,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
-                calls: calls
+                action: MultichainAction({chainId: block.chainid, calls: calls})
             })
         );
 

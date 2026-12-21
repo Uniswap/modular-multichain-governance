@@ -5,6 +5,7 @@ import {Test} from "lib/forge-std/src/Test.sol";
 import {ReceiverHub} from "src/ReceiverHub.sol";
 import {IReceiverHub} from "src/interfaces/IReceiverHub.sol";
 import {Call} from "src/types/Call.sol";
+import {MultichainAction} from "src/types/MultichainAction.sol";
 import {MultichainMessage} from "src/types/MultichainMessage.sol";
 import {MockDecoder} from "test/mocks/MockDecoder.sol";
 import {MockTarget} from "test/mocks/MockTarget.sol";
@@ -136,10 +137,9 @@ contract ReceiverHubFuzzTest is Test {
             keccak256(
                 abi.encode(
                     MultichainMessage({
-                        chainId: block.chainid,
                         receiverHub: address(receiverHub),
                         deadline: type(uint256).max,
-                        calls: calls
+                        action: MultichainAction({chainId: block.chainid, calls: calls})
                     })
                 )
             ),
@@ -178,10 +178,9 @@ contract ReceiverHubFuzzTest is Test {
         calls[0] = Call({target: address(target), value: 0, data: CALL_DATA});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: block.chainid,
                 receiverHub: address(receiverHub),
                 deadline: deadline,
-                calls: calls
+                action: MultichainAction({chainId: block.chainid, calls: calls})
             })
         );
         decoder.setReturnMultichainMessage(multichainMessage);
@@ -221,10 +220,9 @@ contract ReceiverHubFuzzTest is Test {
         calls[0] = Call({target: address(target), value: 0, data: CALL_DATA});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: block.chainid,
                 receiverHub: address(receiverHub),
                 deadline: deadline,
-                calls: calls
+                action: MultichainAction({chainId: block.chainid, calls: calls})
             })
         );
         decoder.setReturnMultichainMessage(multichainMessage);
@@ -283,10 +281,9 @@ contract ReceiverHubFuzzTest is Test {
         decoder.setReturnMultichainMessage(
             abi.encode(
                 MultichainMessage({
-                    chainId: chainId,
                     receiverHub: boundReceiverHub,
                     deadline: type(uint256).max,
-                    calls: calls
+                    action: MultichainAction({chainId: chainId, calls: calls})
                 })
             )
         );

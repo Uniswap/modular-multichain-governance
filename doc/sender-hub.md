@@ -32,9 +32,8 @@ messages expire before the bridges deliver them. The maximum keeps
 
 1. Looks up the encoder for `action.chainId`, and reverts with `EncoderNotSet` if there is none.
 2. Looks up `receiverHubs[chainId]`, and reverts with `ReceiverHubNotSet` if there is none.
-3. Encodes the action's calls once as a `MultichainMessage` bound to `chainId` and
-   `receiverHubs[chainId]`, with `deadline` set to `block.timestamp + messageTimeout`, and sums
-   their values.
+3. Encodes the action once as a `MultichainMessage` that adds `receiverHubs[chainId]` and a
+   `deadline` of `block.timestamp + messageTimeout` to it, and sums the values of its calls.
 4. Calls `encoder.encode(chainId, receiverHubs[chainId], value, multichainMessage)`, which returns a
    list of `Call`s (`target`, `value`, `data`) addressed to the bridge. Encoders carry the message
    without reading the calls.
@@ -46,8 +45,9 @@ The hub makes the bridge calls itself instead of leaving them to the encoder, so
 bridge records is the `SenderHub`. That is the address the decoders on the remote chains check.
 
 The `deadline` also serves as a nonce. Two actions with the same chain ID and calls get different
-deadlines, and so different message hashes, unless they are sent in the same block, such as in one
-`sendMultichainActions` call. Identical actions sent in the same block share a message hash.
+deadlines, and so different message hashes, with two exceptions. They share a message hash if they
+are sent in the same block, such as in one `sendMultichainActions` call. They also share one if the
+owner decreases `messageTimeout` between the two sends by exactly the time between them.
 
 ## Withdrawing
 

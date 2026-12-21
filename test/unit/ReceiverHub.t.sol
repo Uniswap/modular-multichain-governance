@@ -7,6 +7,7 @@ import {ReceiverHub} from "src/ReceiverHub.sol";
 import {IReceiverHub} from "src/interfaces/IReceiverHub.sol";
 import {IDecoder} from "src/interfaces/modules/IDecoder.sol";
 import {Call} from "src/types/Call.sol";
+import {MultichainAction} from "src/types/MultichainAction.sol";
 import {MultichainMessage} from "src/types/MultichainMessage.sol";
 import {MockDecoder} from "test/mocks/MockDecoder.sol";
 import {MockTarget} from "test/mocks/MockTarget.sol";
@@ -186,10 +187,9 @@ contract ReceiverHubTest is Test {
         bytes32 messageHash = keccak256(
             abi.encode(
                 MultichainMessage({
-                    chainId: block.chainid,
                     receiverHub: address(receiverHub),
                     deadline: type(uint256).max,
-                    calls: calls
+                    action: MultichainAction({chainId: block.chainid, calls: calls})
                 })
             )
         );
@@ -224,10 +224,9 @@ contract ReceiverHubTest is Test {
         bytes memory multichainMessage = bytes.concat(
             abi.encode(
                 MultichainMessage({
-                    chainId: block.chainid,
                     receiverHub: address(receiverHub),
                     deadline: type(uint256).max,
-                    calls: calls
+                    action: MultichainAction({chainId: block.chainid, calls: calls})
                 })
             ),
             TRAILING_BYTE
@@ -250,6 +249,43 @@ contract ReceiverHubTest is Test {
         assertEq(logs[0].topics[2], keccak256(multichainMessage));
         assertEq(logs[0].topics[3], IReceiverHub.CallsMade.selector);
         assertEq(logs[0].data, abi.encode(relayer, address(decoder)));
+    }
+
+    function testFallbackMessageLayout() public {
+        vm.prank(admin);
+        receiverHub.setDecoder(DECODER_SELECTOR, address(decoder));
+
+        bytes memory multichainMessage = bytes.concat(
+            abi.encode(
+                uint256(0x20),
+                address(receiverHub),
+                DEADLINE,
+                uint256(0x60),
+                block.chainid,
+                uint256(0x40),
+                uint256(1)
+            ),
+            abi.encode(
+                uint256(0x20),
+                address(target),
+                CALL_VALUE,
+                uint256(0x60),
+                uint256(CALL_DATA.length),
+                bytes32(CALL_DATA)
+            )
+        );
+        decoder.setReturnMultichainMessage(multichainMessage);
+
+        vm.warp(DEADLINE);
+        vm.deal(address(receiverHub), CALL_VALUE);
+
+        vm.prank(relayer);
+        (bool success,) = address(receiverHub).call(DISPATCH_CALLDATA);
+
+        assertTrue(success);
+        assertEq(target.callCount(), 1);
+        assertEq(target.lastData(), CALL_DATA);
+        assertEq(target.lastValue(), CALL_VALUE);
     }
 
     function testFallbackDecoderNotSet() public {
@@ -289,10 +325,9 @@ contract ReceiverHubTest is Test {
         bytes32 messageHash = keccak256(
             abi.encode(
                 MultichainMessage({
-                    chainId: block.chainid,
                     receiverHub: address(receiverHub),
                     deadline: type(uint256).max,
-                    calls: new Call[](0)
+                    action: MultichainAction({chainId: block.chainid, calls: new Call[](0)})
                 })
             )
         );
@@ -319,10 +354,9 @@ contract ReceiverHubTest is Test {
         bytes32 messageHash = keccak256(
             abi.encode(
                 MultichainMessage({
-                    chainId: block.chainid,
                     receiverHub: address(receiverHub),
                     deadline: type(uint256).max,
-                    calls: new Call[](0)
+                    action: MultichainAction({chainId: block.chainid, calls: new Call[](0)})
                 })
             )
         );
@@ -356,10 +390,9 @@ contract ReceiverHubTest is Test {
         bytes32 messageHash = keccak256(
             abi.encode(
                 MultichainMessage({
-                    chainId: block.chainid,
                     receiverHub: address(receiverHub),
                     deadline: type(uint256).max,
-                    calls: calls
+                    action: MultichainAction({chainId: block.chainid, calls: calls})
                 })
             )
         );
@@ -438,10 +471,9 @@ contract ReceiverHubTest is Test {
         bytes32 messageHash = keccak256(
             abi.encode(
                 MultichainMessage({
-                    chainId: block.chainid,
                     receiverHub: address(receiverHub),
                     deadline: type(uint256).max,
-                    calls: new Call[](0)
+                    action: MultichainAction({chainId: block.chainid, calls: new Call[](0)})
                 })
             )
         );
@@ -468,10 +500,9 @@ contract ReceiverHubTest is Test {
         bytes32 messageHash = keccak256(
             abi.encode(
                 MultichainMessage({
-                    chainId: block.chainid,
                     receiverHub: address(receiverHub),
                     deadline: type(uint256).max,
-                    calls: new Call[](0)
+                    action: MultichainAction({chainId: block.chainid, calls: new Call[](0)})
                 })
             )
         );
@@ -567,10 +598,9 @@ contract ReceiverHubTest is Test {
         decoder.setReturnMultichainMessage(
             abi.encode(
                 MultichainMessage({
-                    chainId: OTHER_CHAIN_ID,
                     receiverHub: address(receiverHub),
                     deadline: type(uint256).max,
-                    calls: calls
+                    action: MultichainAction({chainId: OTHER_CHAIN_ID, calls: calls})
                 })
             )
         );
@@ -595,10 +625,9 @@ contract ReceiverHubTest is Test {
         decoder.setReturnMultichainMessage(
             abi.encode(
                 MultichainMessage({
-                    chainId: block.chainid,
                     receiverHub: otherReceiverHub,
                     deadline: type(uint256).max,
-                    calls: calls
+                    action: MultichainAction({chainId: block.chainid, calls: calls})
                 })
             )
         );
@@ -620,10 +649,9 @@ contract ReceiverHubTest is Test {
         decoder.setReturnMultichainMessage(
             abi.encode(
                 MultichainMessage({
-                    chainId: OTHER_CHAIN_ID,
                     receiverHub: otherReceiverHub,
                     deadline: type(uint256).max,
-                    calls: new Call[](0)
+                    action: MultichainAction({chainId: OTHER_CHAIN_ID, calls: new Call[](0)})
                 })
             )
         );
@@ -645,10 +673,9 @@ contract ReceiverHubTest is Test {
         calls[0] = Call({target: address(target), value: 0, data: CALL_DATA});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: block.chainid,
                 receiverHub: address(receiverHub),
                 deadline: DEADLINE,
-                calls: calls
+                action: MultichainAction({chainId: block.chainid, calls: calls})
             })
         );
         decoder.setReturnMultichainMessage(multichainMessage);
@@ -680,10 +707,9 @@ contract ReceiverHubTest is Test {
         calls[0] = Call({target: address(target), value: 0, data: CALL_DATA});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: block.chainid,
                 receiverHub: address(receiverHub),
                 deadline: DEADLINE,
-                calls: calls
+                action: MultichainAction({chainId: block.chainid, calls: calls})
             })
         );
         decoder.setReturnMultichainMessage(multichainMessage);
@@ -715,10 +741,9 @@ contract ReceiverHubTest is Test {
         calls[0] = Call({target: address(target), value: 0, data: CALL_DATA});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: block.chainid,
                 receiverHub: address(receiverHub),
                 deadline: DEADLINE,
-                calls: calls
+                action: MultichainAction({chainId: block.chainid, calls: calls})
             })
         );
         decoder.setReturnMultichainMessage(multichainMessage);
@@ -753,10 +778,9 @@ contract ReceiverHubTest is Test {
         calls[0] = Call({target: address(target), value: CALL_VALUE, data: CALL_DATA});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: block.chainid,
                 receiverHub: address(receiverHub),
                 deadline: DEADLINE,
-                calls: calls
+                action: MultichainAction({chainId: block.chainid, calls: calls})
             })
         );
         decoder.setReturnMultichainMessage(multichainMessage);
@@ -793,10 +817,9 @@ contract ReceiverHubTest is Test {
         calls[0] = Call({target: address(target), value: 0, data: CALL_DATA});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: block.chainid,
                 receiverHub: address(receiverHub),
                 deadline: DEADLINE,
-                calls: calls
+                action: MultichainAction({chainId: block.chainid, calls: calls})
             })
         );
         decoder.setReturnMultichainMessage(multichainMessage);
@@ -851,10 +874,9 @@ contract ReceiverHubTest is Test {
         calls[0] = Call({target: address(target), value: 0, data: CALL_DATA});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: block.chainid,
                 receiverHub: address(receiverHub),
                 deadline: DEADLINE,
-                calls: calls
+                action: MultichainAction({chainId: block.chainid, calls: calls})
             })
         );
         decoder.setReturnMultichainMessage(multichainMessage);
@@ -893,10 +915,9 @@ contract ReceiverHubTest is Test {
         calls[0] = Call({target: address(target), value: 0, data: CALL_DATA});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: block.chainid,
                 receiverHub: address(receiverHub),
                 deadline: DEADLINE,
-                calls: calls
+                action: MultichainAction({chainId: block.chainid, calls: calls})
             })
         );
         decoder.setReturnMultichainMessage(multichainMessage);
@@ -928,10 +949,9 @@ contract ReceiverHubTest is Test {
         calls[0] = Call({target: address(target), value: 0, data: CALL_DATA});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: OTHER_CHAIN_ID,
                 receiverHub: address(receiverHub),
                 deadline: DEADLINE,
-                calls: calls
+                action: MultichainAction({chainId: OTHER_CHAIN_ID, calls: calls})
             })
         );
         decoder.setReturnMultichainMessage(multichainMessage);
@@ -954,10 +974,9 @@ contract ReceiverHubTest is Test {
         calls[0] = Call({target: address(target), value: 0, data: CALL_DATA});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: block.chainid,
                 receiverHub: otherReceiverHub,
                 deadline: DEADLINE,
-                calls: calls
+                action: MultichainAction({chainId: block.chainid, calls: calls})
             })
         );
         decoder.setReturnMultichainMessage(multichainMessage);
@@ -981,10 +1000,9 @@ contract ReceiverHubTest is Test {
         calls[0] = Call({target: address(target), value: 0, data: CALL_DATA});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: OTHER_CHAIN_ID,
                 receiverHub: address(receiverHub),
                 deadline: DEADLINE,
-                calls: calls
+                action: MultichainAction({chainId: OTHER_CHAIN_ID, calls: calls})
             })
         );
         decoder.setReturnMultichainMessage(multichainMessage);
@@ -1008,10 +1026,9 @@ contract ReceiverHubTest is Test {
         calls[0] = Call({target: address(target), value: 0, data: CALL_DATA});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: block.chainid,
                 receiverHub: otherReceiverHub,
                 deadline: DEADLINE,
-                calls: calls
+                action: MultichainAction({chainId: block.chainid, calls: calls})
             })
         );
         decoder.setReturnMultichainMessage(multichainMessage);
@@ -1062,10 +1079,9 @@ contract ReceiverHubTest is Test {
         calls[0] = Call({target: address(target), value: 0, data: CALL_DATA});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
-                chainId: block.chainid,
                 receiverHub: address(receiverHub),
                 deadline: type(uint256).max,
-                calls: calls
+                action: MultichainAction({chainId: block.chainid, calls: calls})
             })
         );
         assembly {
@@ -1224,10 +1240,9 @@ contract ReceiverHubTest is Test {
         bytes32 messageHash = keccak256(
             abi.encode(
                 MultichainMessage({
-                    chainId: block.chainid,
                     receiverHub: address(receiverHub),
                     deadline: type(uint256).max,
-                    calls: calls
+                    action: MultichainAction({chainId: block.chainid, calls: calls})
                 })
             )
         );
@@ -1260,10 +1275,9 @@ contract ReceiverHubTest is Test {
         bytes32 messageHash = keccak256(
             abi.encode(
                 MultichainMessage({
-                    chainId: block.chainid,
                     receiverHub: address(receiverHub),
                     deadline: type(uint256).max,
-                    calls: calls
+                    action: MultichainAction({chainId: block.chainid, calls: calls})
                 })
             )
         );
