@@ -143,7 +143,7 @@ contract ReceiverHubFuzzTest is Test {
                     })
                 )
             ),
-            IReceiverHub.CallsMade.selector,
+            IReceiverHub.Disposition.CallsMade,
             caller,
             address(decoder)
         );
@@ -193,7 +193,7 @@ contract ReceiverHubFuzzTest is Test {
         emit IReceiverHub.MultichainMessageReceived(
             DECODER_SELECTOR,
             keccak256(multichainMessage),
-            expired ? bytes32(IReceiverHub.Expired.selector) : IReceiverHub.CallsMade.selector,
+            expired ? IReceiverHub.Disposition.Expired : IReceiverHub.Disposition.CallsMade,
             address(this),
             address(decoder)
         );
@@ -230,9 +230,9 @@ contract ReceiverHubFuzzTest is Test {
 
         vm.warp(timestamp);
 
-        bytes32 disposition = IReceiverHub.CallsMade.selector;
-        if (timestamp > deadline) disposition = IReceiverHub.Expired.selector;
-        else if (!ready) disposition = IReceiverHub.Pending.selector;
+        IReceiverHub.Disposition disposition = IReceiverHub.Disposition.CallsMade;
+        if (timestamp > deadline) disposition = IReceiverHub.Disposition.Expired;
+        else if (!ready) disposition = IReceiverHub.Disposition.Pending;
 
         vm.expectEmit(address(receiverHub));
         emit IReceiverHub.MultichainMessageReceived(
@@ -246,7 +246,7 @@ contract ReceiverHubFuzzTest is Test {
         (bool success,) = address(receiverHub).call(abi.encodePacked(DECODER_SELECTOR));
 
         assertTrue(success);
-        assertEq(target.callCount(), disposition == IReceiverHub.CallsMade.selector ? 1 : 0);
+        assertEq(target.callCount(), disposition == IReceiverHub.Disposition.CallsMade ? 1 : 0);
     }
 
     function testFuzzFallbackDestination(

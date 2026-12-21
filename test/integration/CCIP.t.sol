@@ -352,7 +352,7 @@ abstract contract CCIPIntegrationTest is Test {
         emit IReceiverHub.MultichainMessageReceived(
             IAny2EVMMessageReceiver.ccipReceive.selector,
             messageHash,
-            IReceiverHub.CallsMade.selector,
+            IReceiverHub.Disposition.CallsMade,
             L2_ROUTER,
             address(decoder)
         );
@@ -1009,7 +1009,7 @@ abstract contract CCIPIntegrationTest is Test {
         emit IReceiverHub.MultichainMessageReceived(
             IAny2EVMMessageReceiver.ccipReceive.selector,
             messageHash,
-            IReceiverHub.CallsMade.selector,
+            IReceiverHub.Disposition.CallsMade,
             L2_ROUTER,
             address(decoder)
         );
@@ -1994,7 +1994,7 @@ contract CCIPMultichainTest is Test {
                         })
                     )
                 ),
-                IReceiverHub.CallsMade.selector,
+                IReceiverHub.Disposition.CallsMade,
                 remotes[i].router,
                 address(remotes[i].decoder)
             );

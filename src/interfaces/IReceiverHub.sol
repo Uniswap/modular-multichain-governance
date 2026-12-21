@@ -2,6 +2,16 @@
 pragma solidity ^0.8.37;
 
 interface IReceiverHub {
+    /// @notice What the hub did with a message it received.
+    /// @param CallsMade The hub made every call.
+    /// @param Expired The hub made no call, as the message was past its deadline.
+    /// @param Pending The hub made no call, as the decoder returned `ready` false.
+    enum Disposition {
+        CallsMade,
+        Expired,
+        Pending
+    }
+
     /// @notice Thrown when a decoder is not set for the given selector.
     /// @param selector The selector not matched.
     error NoDecoderForSelector(bytes4 selector);
@@ -22,16 +32,6 @@ interface IReceiverHub {
     /// @notice Thrown when the recipient does not accept the native asset withdrawn.
     error WithdrawFail();
 
-    /// @notice Its selector is emitted as the `MultichainMessageReceived.disposition` topic when
-    ///         the hub receives the message after its deadline and makes no calls.
-    /// @dev Not thrown.
-    error Expired();
-
-    /// @notice Its selector is emitted as the `MultichainMessageReceived.disposition` topic when
-    ///         the hub doesn't make the calls because the decoder returned false for `ready`.
-    /// @dev Not thrown.
-    error Pending();
-
     /// @notice Logged when a decoder is set.
     /// @dev When `decoder` is the zero address, the selector becomes un-set.
     /// @param selector Four byte selector used to dispatch the decoder.
@@ -49,23 +49,16 @@ interface IReceiverHub {
     /// @param selector Calldata selector, which dispatches the `decoder`.
     /// @param messageHash Hash of the encoded `MultichainMessage`, which the `SenderHub` logged
     ///        when it sent the message.
-    /// @param disposition Result of the message. `CallsMade.selector` if the hub made the calls,
-    ///        `Expired.selector` if the message was past its deadline, `Pending.selector` if the
-    ///        message was not past its deadline but the decoder returned `ready` false.
+    /// @param disposition What the hub did with the message.
     /// @param caller Caller, which may be a bridge contract or a relayer account.
     /// @param decoder Decoder module used to decode the message.
     event MultichainMessageReceived(
         bytes4 indexed selector,
         bytes32 indexed messageHash,
-        bytes32 indexed disposition,
+        Disposition indexed disposition,
         address caller,
         address decoder
     );
-
-    /// @notice Emitted as the `MultichainMessageReceived.disposition` topic when the hub made the
-    ///         calls.
-    /// @dev Not emitted as its own event.
-    event CallsMade();
 
     /// @notice Maps selectors to decoder modules.
     /// @param selector Selector to use in dispatching.

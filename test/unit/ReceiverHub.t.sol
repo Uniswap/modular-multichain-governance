@@ -198,7 +198,7 @@ contract ReceiverHubTest is Test {
         emit IReceiverHub.MultichainMessageReceived(
             DECODER_SELECTOR,
             messageHash,
-            IReceiverHub.CallsMade.selector,
+            IReceiverHub.Disposition.CallsMade,
             relayer,
             address(decoder)
         );
@@ -247,7 +247,7 @@ contract ReceiverHubTest is Test {
         assertEq(logs[0].topics[0], IReceiverHub.MultichainMessageReceived.selector);
         assertEq(logs[0].topics[1], bytes32(DECODER_SELECTOR));
         assertEq(logs[0].topics[2], keccak256(multichainMessage));
-        assertEq(logs[0].topics[3], IReceiverHub.CallsMade.selector);
+        assertEq(logs[0].topics[3], bytes32(uint256(IReceiverHub.Disposition.CallsMade)));
         assertEq(logs[0].data, abi.encode(relayer, address(decoder)));
     }
 
@@ -286,6 +286,73 @@ contract ReceiverHubTest is Test {
         assertEq(target.callCount(), 1);
         assertEq(target.lastData(), CALL_DATA);
         assertEq(target.lastValue(), CALL_VALUE);
+    }
+
+    function testDispositionValues() public {
+        vm.prank(admin);
+        receiverHub.setDecoder(DECODER_SELECTOR, address(decoder));
+
+        assertEq(uint256(IReceiverHub.Disposition.CallsMade), 0);
+        assertEq(uint256(IReceiverHub.Disposition.Expired), 1);
+        assertEq(uint256(IReceiverHub.Disposition.Pending), 2);
+
+        Call[] memory calls = new Call[](1);
+        calls[0] = Call({target: address(target), value: 0, data: CALL_DATA});
+        bytes memory multichainMessage = abi.encode(
+            MultichainMessage({
+                receiverHub: address(receiverHub),
+                deadline: DEADLINE,
+                action: MultichainAction({chainId: block.chainid, calls: calls})
+            })
+        );
+
+        decoder.setReturnMultichainMessage(multichainMessage);
+
+        vm.warp(DEADLINE);
+
+        decoder.setReady(false);
+
+        vm.recordLogs();
+
+        vm.prank(relayer);
+        (bool pendingSuccess,) = address(receiverHub).call(DISPATCH_CALLDATA);
+
+        assertTrue(pendingSuccess);
+
+        Vm.Log[] memory pendingLogs = vm.getRecordedLogs();
+
+        assertEq(pendingLogs.length, 1);
+        assertEq(pendingLogs[0].topics[3], bytes32(uint256(2)));
+
+        decoder.setReady(true);
+
+        vm.recordLogs();
+
+        vm.prank(relayer);
+        (bool callsMadeSuccess,) = address(receiverHub).call(DISPATCH_CALLDATA);
+
+        assertTrue(callsMadeSuccess);
+
+        Vm.Log[] memory callsMadeLogs = vm.getRecordedLogs();
+
+        assertEq(callsMadeLogs.length, 1);
+        assertEq(callsMadeLogs[0].topics[3], bytes32(uint256(0)));
+
+        vm.warp(DEADLINE + 1);
+
+        decoder.setReady(true);
+
+        vm.recordLogs();
+
+        vm.prank(relayer);
+        (bool expiredSuccess,) = address(receiverHub).call(DISPATCH_CALLDATA);
+
+        assertTrue(expiredSuccess);
+
+        Vm.Log[] memory expiredLogs = vm.getRecordedLogs();
+
+        assertEq(expiredLogs.length, 1);
+        assertEq(expiredLogs[0].topics[3], bytes32(uint256(1)));
     }
 
     function testFallbackDecoderNotSet() public {
@@ -334,7 +401,7 @@ contract ReceiverHubTest is Test {
 
         vm.expectEmit(address(receiverHub));
         emit IReceiverHub.MultichainMessageReceived(
-            DECODER_SELECTOR, messageHash, IReceiverHub.CallsMade.selector, bob, address(decoder)
+            DECODER_SELECTOR, messageHash, IReceiverHub.Disposition.CallsMade, bob, address(decoder)
         );
 
         vm.prank(bob);
@@ -365,7 +432,7 @@ contract ReceiverHubTest is Test {
         emit IReceiverHub.MultichainMessageReceived(
             DECODER_SELECTOR,
             messageHash,
-            IReceiverHub.CallsMade.selector,
+            IReceiverHub.Disposition.CallsMade,
             relayer,
             address(decoder)
         );
@@ -401,7 +468,7 @@ contract ReceiverHubTest is Test {
         emit IReceiverHub.MultichainMessageReceived(
             DECODER_SELECTOR,
             messageHash,
-            IReceiverHub.CallsMade.selector,
+            IReceiverHub.Disposition.CallsMade,
             relayer,
             address(decoder)
         );
@@ -480,7 +547,11 @@ contract ReceiverHubTest is Test {
 
         vm.expectEmit(address(receiverHub));
         emit IReceiverHub.MultichainMessageReceived(
-            PADDED_SELECTOR, messageHash, IReceiverHub.CallsMade.selector, relayer, address(decoder)
+            PADDED_SELECTOR,
+            messageHash,
+            IReceiverHub.Disposition.CallsMade,
+            relayer,
+            address(decoder)
         );
 
         vm.prank(relayer);
@@ -509,7 +580,11 @@ contract ReceiverHubTest is Test {
 
         vm.expectEmit(address(receiverHub));
         emit IReceiverHub.MultichainMessageReceived(
-            ZERO_SELECTOR, messageHash, IReceiverHub.CallsMade.selector, relayer, address(decoder)
+            ZERO_SELECTOR,
+            messageHash,
+            IReceiverHub.Disposition.CallsMade,
+            relayer,
+            address(decoder)
         );
 
         vm.prank(relayer);
@@ -686,7 +761,7 @@ contract ReceiverHubTest is Test {
         emit IReceiverHub.MultichainMessageReceived(
             DECODER_SELECTOR,
             keccak256(multichainMessage),
-            IReceiverHub.CallsMade.selector,
+            IReceiverHub.Disposition.CallsMade,
             relayer,
             address(decoder)
         );
@@ -720,7 +795,7 @@ contract ReceiverHubTest is Test {
         emit IReceiverHub.MultichainMessageReceived(
             DECODER_SELECTOR,
             keccak256(multichainMessage),
-            IReceiverHub.CallsMade.selector,
+            IReceiverHub.Disposition.CallsMade,
             relayer,
             address(decoder)
         );
@@ -766,7 +841,7 @@ contract ReceiverHubTest is Test {
         assertEq(logs[0].topics[0], IReceiverHub.MultichainMessageReceived.selector);
         assertEq(logs[0].topics[1], bytes32(DECODER_SELECTOR));
         assertEq(logs[0].topics[2], keccak256(multichainMessage));
-        assertEq(logs[0].topics[3], bytes32(IReceiverHub.Expired.selector));
+        assertEq(logs[0].topics[3], bytes32(uint256(IReceiverHub.Disposition.Expired)));
         assertEq(logs[0].data, abi.encode(relayer, address(decoder)));
     }
 
@@ -793,7 +868,7 @@ contract ReceiverHubTest is Test {
         emit IReceiverHub.MultichainMessageReceived(
             DECODER_SELECTOR,
             keccak256(multichainMessage),
-            bytes32(IReceiverHub.Expired.selector),
+            IReceiverHub.Disposition.Expired,
             relayer,
             address(decoder)
         );
@@ -842,7 +917,7 @@ contract ReceiverHubTest is Test {
         assertEq(logs[0].topics[0], IReceiverHub.MultichainMessageReceived.selector);
         assertEq(logs[0].topics[1], bytes32(DECODER_SELECTOR));
         assertEq(logs[0].topics[2], keccak256(multichainMessage));
-        assertEq(logs[0].topics[3], bytes32(IReceiverHub.Pending.selector));
+        assertEq(logs[0].topics[3], bytes32(uint256(IReceiverHub.Disposition.Pending)));
         assertEq(logs[0].data, abi.encode(relayer, address(decoder)));
     }
 
@@ -902,9 +977,9 @@ contract ReceiverHubTest is Test {
         assertEq(target.lastData(), CALL_DATA);
         assertEq(logs.length, 2);
         assertEq(logs[0].topics[2], keccak256(multichainMessage));
-        assertEq(logs[0].topics[3], bytes32(IReceiverHub.Pending.selector));
+        assertEq(logs[0].topics[3], bytes32(uint256(IReceiverHub.Disposition.Pending)));
         assertEq(logs[1].topics[2], keccak256(multichainMessage));
-        assertEq(logs[1].topics[3], IReceiverHub.CallsMade.selector);
+        assertEq(logs[1].topics[3], bytes32(uint256(IReceiverHub.Disposition.CallsMade)));
     }
 
     function testFallbackExpiredBeforePending() public {
@@ -929,7 +1004,7 @@ contract ReceiverHubTest is Test {
         emit IReceiverHub.MultichainMessageReceived(
             DECODER_SELECTOR,
             keccak256(multichainMessage),
-            bytes32(IReceiverHub.Expired.selector),
+            IReceiverHub.Disposition.Expired,
             relayer,
             address(decoder)
         );
@@ -1251,7 +1326,7 @@ contract ReceiverHubTest is Test {
         emit IReceiverHub.MultichainMessageReceived(
             DECODER_SELECTOR,
             messageHash,
-            IReceiverHub.CallsMade.selector,
+            IReceiverHub.Disposition.CallsMade,
             relayer,
             address(decoder)
         );
@@ -1286,7 +1361,7 @@ contract ReceiverHubTest is Test {
         emit IReceiverHub.MultichainMessageReceived(
             DECODER_SELECTOR,
             messageHash,
-            IReceiverHub.CallsMade.selector,
+            IReceiverHub.Disposition.CallsMade,
             address(target),
             address(decoder)
         );
@@ -1294,7 +1369,7 @@ contract ReceiverHubTest is Test {
         emit IReceiverHub.MultichainMessageReceived(
             DECODER_SELECTOR,
             messageHash,
-            IReceiverHub.CallsMade.selector,
+            IReceiverHub.Disposition.CallsMade,
             relayer,
             address(decoder)
         );

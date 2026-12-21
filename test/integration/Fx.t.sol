@@ -201,7 +201,7 @@ abstract contract FxIntegrationTest is Test {
         emit IReceiverHub.MultichainMessageReceived(
             IFxMessageProcessor.processMessageFromRoot.selector,
             messageHash,
-            IReceiverHub.CallsMade.selector,
+            IReceiverHub.Disposition.CallsMade,
             fxChild,
             address(decoder)
         );
@@ -502,7 +502,7 @@ abstract contract FxIntegrationTest is Test {
         emit IReceiverHub.MultichainMessageReceived(
             IFxMessageProcessor.processMessageFromRoot.selector,
             messageHash,
-            IReceiverHub.CallsMade.selector,
+            IReceiverHub.Disposition.CallsMade,
             fxChild,
             address(decoder)
         );

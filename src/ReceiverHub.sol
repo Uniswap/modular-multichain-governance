@@ -58,19 +58,21 @@ contract ReceiverHub is Owned(msg.sender), IReceiverHub {
         require(decoded.action.chainId == block.chainid, NotToThisChain(decoded.action.chainId));
         require(decoded.receiverHub == address(this), NotToReceiverHub(decoded.receiverHub));
 
-        bytes32 disposition = CallsMade.selector;
+        Disposition disposition;
 
         if (block.timestamp > decoded.deadline) {
             // Succeed without making the calls once the message is past its deadline, so any call
             // value reaches this hub instead of staying in the bridge.
-            disposition = Expired.selector;
+            disposition = Disposition.Expired;
         } else if (!ready) {
             // Succeed without making the calls while the decoder says they must wait, so a later
             // call to this hub can make them.
-            disposition = Pending.selector;
+            disposition = Disposition.Pending;
+        } else {
+            disposition = Disposition.CallsMade;
         }
 
-        if (disposition == CallsMade.selector) {
+        if (disposition == Disposition.CallsMade) {
             Call[] memory calls = decoded.action.calls;
 
             for (uint256 i; i < calls.length; i++) {

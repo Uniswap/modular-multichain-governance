@@ -94,15 +94,13 @@ delivered it. The hub checks the deadline before `ready`, so a message past its 
 A successful message does not always mean the calls were made, so `MultichainMessageReceived`
 carries a `disposition`:
 
-| Disposition                 | The hub                                             |
-| --------------------------- | --------------------------------------------------- |
-| `CallsMade.selector`        | Made every call                                     |
-| `bytes32(Expired.selector)` | Made no call, as the message was past its deadline  |
-| `bytes32(Pending.selector)` | Made no call, as the decoder returned `ready` false |
+| Disposition | Value | The hub                                             |
+| ----------- | ----: | --------------------------------------------------- |
+| `CallsMade` |   `0` | Made every call                                     |
+| `Expired`   |   `1` | Made no call, as the message was past its deadline  |
+| `Pending`   |   `2` | Made no call, as the decoder returned `ready` false |
 
-`CallsMade` is an event, and `Expired` and `Pending` are errors, all declared in `IReceiverHub`, so
-the compiler derives each value and the ABI carries its name. The hub never logs `CallsMade` on its
-own and never throws `Expired` or `Pending`.
+`disposition` is the `IReceiverHub.Disposition` enum, an indexed topic that holds the value.
 
 ## Pending messages
 

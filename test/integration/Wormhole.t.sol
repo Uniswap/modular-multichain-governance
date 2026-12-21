@@ -232,7 +232,7 @@ abstract contract WormholeIntegrationTest is Test {
         emit IReceiverHub.MultichainMessageReceived(
             IWormholeCalls.wormholeCall.selector,
             messageHash,
-            IReceiverHub.CallsMade.selector,
+            IReceiverHub.Disposition.CallsMade,
             bob,
             address(decoder)
         );
@@ -631,7 +631,7 @@ abstract contract WormholeIntegrationTest is Test {
         emit IReceiverHub.MultichainMessageReceived(
             IWormholeCalls.wormholeCall.selector,
             messageHash,
-            IReceiverHub.CallsMade.selector,
+            IReceiverHub.Disposition.CallsMade,
             bob,
             address(decoder)
         );
@@ -718,7 +718,7 @@ abstract contract WormholeIntegrationTest is Test {
         emit IReceiverHub.MultichainMessageReceived(
             IWormholeCalls.wormholeCall.selector,
             keccak256(messages[0].payload),
-            bytes32(IReceiverHub.Expired.selector),
+            IReceiverHub.Disposition.Expired,
             bob,
             address(decoder)
         );
@@ -1295,7 +1295,7 @@ contract WormholeMultichainTest is Test {
                         })
                     )
                 ),
-                IReceiverHub.CallsMade.selector,
+                IReceiverHub.Disposition.CallsMade,
                 address(this),
                 address(remotes[i].decoder)
             );

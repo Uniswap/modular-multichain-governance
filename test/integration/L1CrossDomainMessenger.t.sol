@@ -263,7 +263,7 @@ abstract contract L1CrossDomainMessengerIntegrationTest is Test {
         emit IReceiverHub.MultichainMessageReceived(
             ICrossDomainMessengerCalls.crossDomainMessengerCall.selector,
             multichainMessageHash,
-            IReceiverHub.CallsMade.selector,
+            IReceiverHub.Disposition.CallsMade,
             L2_MESSENGER,
             address(decoder)
         );
@@ -741,7 +741,7 @@ abstract contract L1CrossDomainMessengerIntegrationTest is Test {
         emit IReceiverHub.MultichainMessageReceived(
             ICrossDomainMessengerCalls.crossDomainMessengerCall.selector,
             multichainMessageHash,
-            IReceiverHub.CallsMade.selector,
+            IReceiverHub.Disposition.CallsMade,
             L2_MESSENGER,
             address(decoder)
         );
@@ -1134,7 +1134,7 @@ contract L1CrossDomainMessengerMultichainTest is Test {
                         })
                     )
                 ),
-                IReceiverHub.CallsMade.selector,
+                IReceiverHub.Disposition.CallsMade,
                 L2_MESSENGER,
                 address(remotes[i].decoder)
             );

@@ -233,7 +233,7 @@ abstract contract InboxIntegrationTest is Test {
         emit IReceiverHub.MultichainMessageReceived(
             IArbitrumCalls.arbitrumCall.selector,
             messageHash,
-            IReceiverHub.CallsMade.selector,
+            IReceiverHub.Disposition.CallsMade,
             aliasedSenderHub,
             address(decoder)
         );
@@ -607,7 +607,7 @@ abstract contract InboxIntegrationTest is Test {
         emit IReceiverHub.MultichainMessageReceived(
             IArbitrumCalls.arbitrumCall.selector,
             messageHash,
-            IReceiverHub.CallsMade.selector,
+            IReceiverHub.Disposition.CallsMade,
             aliasedSenderHub,
             address(decoder)
         );
