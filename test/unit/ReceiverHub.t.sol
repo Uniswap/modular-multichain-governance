@@ -808,6 +808,48 @@ contract ReceiverHubTest is Test {
         assertEq(target.callCount(), 1);
     }
 
+    function testFallbackEarlierDeadlineAfterLater() public {
+        vm.prank(admin);
+        receiverHub.setDecoder(DECODER_SELECTOR, address(decoder));
+
+        Call[] memory earlierCalls = new Call[](1);
+        earlierCalls[0] = Call({target: address(target), value: 0, data: FIRST_DATA});
+        bytes memory earlierMessage = abi.encode(
+            MultichainMessage({
+                receiverHub: address(receiverHub),
+                deadline: DEADLINE,
+                action: MultichainAction({chainId: block.chainid, calls: earlierCalls})
+            })
+        );
+
+        Call[] memory laterCalls = new Call[](1);
+        laterCalls[0] = Call({target: address(target), value: 0, data: SECOND_DATA});
+        bytes memory laterMessage = abi.encode(
+            MultichainMessage({
+                receiverHub: address(receiverHub),
+                deadline: DEADLINE + 1,
+                action: MultichainAction({chainId: block.chainid, calls: laterCalls})
+            })
+        );
+
+        decoder.setReturnMultichainMessage(laterMessage);
+
+        vm.prank(relayer);
+        (bool laterSuccess,) = address(receiverHub).call(DISPATCH_CALLDATA);
+
+        assertTrue(laterSuccess);
+
+        decoder.setReturnMultichainMessage(earlierMessage);
+
+        vm.prank(relayer);
+        (bool earlierSuccess,) = address(receiverHub).call(DISPATCH_CALLDATA);
+
+        assertTrue(earlierSuccess);
+        assertEq(target.callCount(), 2);
+        assertEq(target.dataAt(0), SECOND_DATA);
+        assertEq(target.dataAt(1), FIRST_DATA);
+    }
+
     function testFallbackExpired() public {
         vm.prank(admin);
         receiverHub.setDecoder(DECODER_SELECTOR, address(decoder));
@@ -980,6 +1022,58 @@ contract ReceiverHubTest is Test {
         assertEq(logs[0].topics[3], bytes32(uint256(IReceiverHub.Disposition.Pending)));
         assertEq(logs[1].topics[2], keccak256(multichainMessage));
         assertEq(logs[1].topics[3], bytes32(uint256(IReceiverHub.Disposition.CallsMade)));
+    }
+
+    function testFallbackPendingThenReadyAfterLaterDeadline() public {
+        vm.prank(admin);
+        receiverHub.setDecoder(DECODER_SELECTOR, address(decoder));
+
+        Call[] memory earlierCalls = new Call[](1);
+        earlierCalls[0] = Call({target: address(target), value: 0, data: FIRST_DATA});
+        bytes memory earlierMessage = abi.encode(
+            MultichainMessage({
+                receiverHub: address(receiverHub),
+                deadline: DEADLINE,
+                action: MultichainAction({chainId: block.chainid, calls: earlierCalls})
+            })
+        );
+
+        Call[] memory laterCalls = new Call[](1);
+        laterCalls[0] = Call({target: address(target), value: 0, data: SECOND_DATA});
+        bytes memory laterMessage = abi.encode(
+            MultichainMessage({
+                receiverHub: address(receiverHub),
+                deadline: DEADLINE + 1,
+                action: MultichainAction({chainId: block.chainid, calls: laterCalls})
+            })
+        );
+
+        decoder.setReturnMultichainMessage(earlierMessage);
+        decoder.setReady(false);
+
+        vm.prank(relayer);
+        (bool pendingSuccess,) = address(receiverHub).call(DISPATCH_CALLDATA);
+
+        assertTrue(pendingSuccess);
+        assertEq(target.callCount(), 0);
+
+        decoder.setReturnMultichainMessage(laterMessage);
+        decoder.setReady(true);
+
+        vm.prank(relayer);
+        (bool laterSuccess,) = address(receiverHub).call(DISPATCH_CALLDATA);
+
+        assertTrue(laterSuccess);
+
+        decoder.setReturnMultichainMessage(earlierMessage);
+
+        vm.prank(relayer);
+        (bool earlierSuccess,) = address(receiverHub).call(DISPATCH_CALLDATA);
+
+        assertTrue(earlierSuccess);
+        assertEq(target.callCount(), 2);
+        assertEq(target.dataAt(0), SECOND_DATA);
+        assertEq(target.dataAt(1), FIRST_DATA);
     }
 
     function testFallbackExpiredBeforePending() public {

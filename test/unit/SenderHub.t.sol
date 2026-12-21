@@ -441,6 +441,40 @@ contract SenderHubTest is Test {
         assertEq(second.deadline, SEND_TIMESTAMP + MESSAGE_TIMEOUT * 2);
     }
 
+    function testSendMultichainActionsDeadlineAfterDecrease() public {
+        vm.prank(admin);
+        senderHub.setEncoder(CHAIN_ID, address(encoder));
+
+        vm.prank(admin);
+        senderHub.setReceiverHub(CHAIN_ID, receiverHub);
+
+        MultichainAction[] memory actions = new MultichainAction[](1);
+        actions[0].chainId = CHAIN_ID;
+        actions[0].calls = new Call[](0);
+
+        vm.warp(SEND_TIMESTAMP);
+
+        vm.prank(admin);
+        senderHub.sendMultichainActions(actions);
+
+        MultichainMessage memory first =
+            abi.decode(encoder.lastMultichainMessage(), (MultichainMessage));
+
+        vm.prank(admin);
+        senderHub.setMessageTimeout(MIN_MESSAGE_TIMEOUT);
+
+        vm.warp(SEND_TIMESTAMP + 1);
+
+        vm.prank(admin);
+        senderHub.sendMultichainActions(actions);
+
+        MultichainMessage memory second =
+            abi.decode(encoder.lastMultichainMessage(), (MultichainMessage));
+
+        assertEq(first.deadline, SEND_TIMESTAMP + MESSAGE_TIMEOUT);
+        assertEq(second.deadline, SEND_TIMESTAMP + 1 + MIN_MESSAGE_TIMEOUT);
+    }
+
     function testSendMultichainActionsBindsDestination() public {
         vm.prank(admin);
         senderHub.setEncoder(OTHER_CHAIN_ID, address(encoder));
