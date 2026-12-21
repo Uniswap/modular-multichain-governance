@@ -133,11 +133,8 @@ calls of an action.
 ### Sequencing and Replay Protection
 
 - **Sequencing.** The decoder ignores the sequence number, and each `MultichainAction` is one
-  message, so two actions for the same chain may execute in either order. Calls that depend on each
-  other belong in one action, where they run in order and atomically. If the `ReceiverHub` has made
-  the calls of a message sent in a later block, an earlier message that arrives after it makes no
-  calls. The hub logs it `Stale` and succeeds, so the bridge closes the message. See [Reverts and
-  dispositions](./receiver-hub.md#reverts-and-dispositions).
+  message, so two actions for the same chain may execute in either order. Calls that depend on
+  each other belong in one action, where they run in order and atomically.
 - **Replay.** The core keeps no record of what it verified, so a Verifiable Message stays valid
   after it is used. The decoder records `vm.hash` in its `consumed` mapping and reverts with
   `AlreadyConsumed` the second time. The hash covers the sequence number, so two identical actions

@@ -38,8 +38,8 @@ address constant POLYGON_POOL_MANAGER = 0x67366782805870060151383F4BbFF9daB53e5c
 ///         one Polygon chain, then relays the state sync to a ReceiverHub on a fork of that chain.
 ///         Run once per chain by the contracts below.
 abstract contract FxIntegrationTest is Test {
-    uint48 internal constant MIN_MESSAGE_TIMEOUT = 7 days;
-    uint48 internal constant MESSAGE_TIMEOUT = 14 days;
+    uint256 internal constant MIN_MESSAGE_TIMEOUT = 7 days;
+    uint256 internal constant MESSAGE_TIMEOUT = 14 days;
 
     uint256 internal deadline;
     SenderHub internal senderHub;

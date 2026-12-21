@@ -13,8 +13,8 @@ import {MockEncoder} from "test/mocks/MockEncoder.sol";
 import {MockTarget} from "test/mocks/MockTarget.sol";
 
 contract SenderHubTest is Test {
-    uint48 internal constant MIN_MESSAGE_TIMEOUT = 7 days;
-    uint48 internal constant MESSAGE_TIMEOUT = 14 days;
+    uint256 internal constant MIN_MESSAGE_TIMEOUT = 7 days;
+    uint256 internal constant MESSAGE_TIMEOUT = 14 days;
     uint256 internal constant SEND_TIMESTAMP = 1_800_000_000;
     SenderHub internal senderHub;
     MockEncoder internal encoder;
@@ -55,7 +55,7 @@ contract SenderHubTest is Test {
         emit Owned.OwnershipTransferred(address(0x00), admin);
 
         vm.expectEmit();
-        emit ISenderHub.SetMessageTimeout(MESSAGE_TIMEOUT, uint48(block.timestamp));
+        emit ISenderHub.SetMessageTimeout(MESSAGE_TIMEOUT);
 
         vm.prank(admin);
         SenderHub fresh = new SenderHub(MIN_MESSAGE_TIMEOUT, MESSAGE_TIMEOUT);
@@ -105,9 +105,7 @@ contract SenderHubTest is Test {
 
     function testSetMessageTimeout() public {
         vm.expectEmit(address(senderHub));
-        emit ISenderHub.SetMessageTimeout(
-            MESSAGE_TIMEOUT * 2, uint48(block.timestamp + 4 * MESSAGE_TIMEOUT / 3)
-        );
+        emit ISenderHub.SetMessageTimeout(MESSAGE_TIMEOUT * 2);
 
         vm.prank(admin);
         senderHub.setMessageTimeout(MESSAGE_TIMEOUT * 2);
@@ -117,9 +115,7 @@ contract SenderHubTest is Test {
 
     function testSetMessageTimeoutAtMin() public {
         vm.expectEmit(address(senderHub));
-        emit ISenderHub.SetMessageTimeout(
-            MIN_MESSAGE_TIMEOUT, uint48(block.timestamp + 4 * MESSAGE_TIMEOUT / 3)
-        );
+        emit ISenderHub.SetMessageTimeout(MIN_MESSAGE_TIMEOUT);
 
         vm.prank(admin);
         senderHub.setMessageTimeout(MIN_MESSAGE_TIMEOUT);
@@ -137,9 +133,7 @@ contract SenderHubTest is Test {
 
     function testSetMessageTimeoutAtMax() public {
         vm.expectEmit(address(senderHub));
-        emit ISenderHub.SetMessageTimeout(
-            365 days, uint48(block.timestamp + 4 * MESSAGE_TIMEOUT / 3)
-        );
+        emit ISenderHub.SetMessageTimeout(365 days);
 
         vm.prank(admin);
         senderHub.setMessageTimeout(365 days);
@@ -158,7 +152,7 @@ contract SenderHubTest is Test {
     function testSetMessageTimeoutMaxUint() public {
         vm.prank(admin);
         vm.expectRevert(ISenderHub.InvalidMessageTimeout.selector);
-        senderHub.setMessageTimeout(type(uint48).max);
+        senderHub.setMessageTimeout(type(uint256).max);
 
         assertEq(senderHub.messageTimeout(), MESSAGE_TIMEOUT);
     }
@@ -177,68 +171,6 @@ contract SenderHubTest is Test {
         senderHub.setMessageTimeout(MESSAGE_TIMEOUT * 2);
 
         assertEq(senderHub.messageTimeout(), MESSAGE_TIMEOUT);
-    }
-
-    function testStorageSlotZeroPacksOwnerAndTimeout() public view {
-        uint256 slot = uint256(vm.load(address(senderHub), bytes32(0)));
-
-        assertEq(address(uint160(slot)), admin);
-        assertEq(uint48(slot >> 160), MESSAGE_TIMEOUT);
-        assertEq(uint48(slot >> 208), senderHub.messageLifetimeZeroAt());
-    }
-
-    function testDeadlineAt() public view {
-        assertEq(senderHub.deadlineAt(SEND_TIMESTAMP), SEND_TIMESTAMP + MESSAGE_TIMEOUT);
-    }
-
-    function testDeadlineAtAfterDecrease() public {
-        vm.warp(SEND_TIMESTAMP);
-
-        vm.prank(admin);
-        SenderHub fresh = new SenderHub(MIN_MESSAGE_TIMEOUT, 30 days);
-
-        vm.prank(admin);
-        fresh.setMessageTimeout(14 days);
-
-        assertEq(fresh.messageLifetimeZeroAt(), SEND_TIMESTAMP + 40 days);
-        assertEq(fresh.deadlineAt(SEND_TIMESTAMP), SEND_TIMESTAMP + 30 days);
-        assertEq(fresh.deadlineAt(SEND_TIMESTAMP + 4 days), SEND_TIMESTAMP + 31 days);
-        assertEq(fresh.deadlineAt(SEND_TIMESTAMP + 8 days), SEND_TIMESTAMP + 32 days);
-        assertEq(fresh.deadlineAt(SEND_TIMESTAMP + 16 days), SEND_TIMESTAMP + 34 days);
-        assertEq(fresh.deadlineAt(SEND_TIMESTAMP + 20 days), SEND_TIMESTAMP + 35 days);
-        assertEq(fresh.deadlineAt(SEND_TIMESTAMP + 24 days), SEND_TIMESTAMP + 38 days);
-    }
-
-    function testDeadlineAtAfterIncrease() public {
-        vm.warp(SEND_TIMESTAMP);
-
-        vm.prank(admin);
-        senderHub.setMessageTimeout(30 days);
-
-        assertEq(senderHub.deadlineAt(SEND_TIMESTAMP), SEND_TIMESTAMP + 30 days);
-        assertEq(senderHub.deadlineAt(SEND_TIMESTAMP + 1 days), SEND_TIMESTAMP + 31 days);
-    }
-
-    function testDeadlineAtAfterSecondDecreaseDuringDecrease() public {
-        vm.warp(SEND_TIMESTAMP);
-
-        vm.prank(admin);
-        SenderHub fresh = new SenderHub(MIN_MESSAGE_TIMEOUT, 30 days);
-
-        vm.prank(admin);
-        fresh.setMessageTimeout(20 days);
-
-        vm.warp(SEND_TIMESTAMP + 4 days);
-
-        uint256 before = fresh.deadlineAt(SEND_TIMESTAMP + 4 days);
-
-        vm.prank(admin);
-        fresh.setMessageTimeout(MIN_MESSAGE_TIMEOUT);
-
-        assertEq(before, SEND_TIMESTAMP + 31 days);
-        assertEq(fresh.deadlineAt(SEND_TIMESTAMP + 4 days), before);
-        assertEq(fresh.deadlineAt(SEND_TIMESTAMP + 6 days), SEND_TIMESTAMP + 31.5 days);
-        assertEq(fresh.deadlineAt(SEND_TIMESTAMP + 60 days), SEND_TIMESTAMP + 67 days);
     }
 
     function testSetEncoder() public {
@@ -470,34 +402,6 @@ contract SenderHubTest is Test {
 
         assertEq(first.deadline, SEND_TIMESTAMP + MESSAGE_TIMEOUT);
         assertEq(second.deadline, SEND_TIMESTAMP + MESSAGE_TIMEOUT * 2);
-    }
-
-    function testSendMultichainActionsDeadlineAfterDecrease() public {
-        vm.prank(admin);
-        senderHub.setEncoder(CHAIN_ID, address(encoder));
-
-        vm.prank(admin);
-        senderHub.setReceiverHub(CHAIN_ID, receiverHub);
-
-        MultichainAction[] memory actions = new MultichainAction[](1);
-        actions[0].chainId = CHAIN_ID;
-        actions[0].calls = new Call[](0);
-
-        vm.warp(SEND_TIMESTAMP);
-
-        vm.prank(admin);
-        senderHub.setMessageTimeout(MIN_MESSAGE_TIMEOUT);
-
-        vm.warp(SEND_TIMESTAMP + 1 days);
-
-        vm.prank(admin);
-        senderHub.sendMultichainActions(actions);
-
-        MultichainMessage memory decoded =
-            abi.decode(encoder.lastMultichainMessage(), (MultichainMessage));
-
-        assertEq(decoded.deadline, senderHub.deadlineAt(SEND_TIMESTAMP + 1 days));
-        assertEq(decoded.deadline, SEND_TIMESTAMP + 14.25 days);
     }
 
     function testSendMultichainActionsBindsDestination() public {

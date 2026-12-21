@@ -251,68 +251,6 @@ contract ReceiverHubFuzzTest is Test {
         assertEq(target.callCount(), disposition == IReceiverHub.CallsMade.selector ? 1 : 0);
     }
 
-    function testFuzzFallbackStale(
-        uint64[6] calldata deadlines,
-        bool[6] calldata readies,
-        uint32 timestamp
-    ) public {
-        vm.prank(admin);
-        ReceiverHub receiverHub = new ReceiverHub();
-
-        MockDecoder decoder = new MockDecoder();
-        MockTarget target = new MockTarget();
-
-        vm.prank(admin);
-        receiverHub.setDecoder(DECODER_SELECTOR, address(decoder));
-
-        vm.warp(timestamp);
-
-        uint256 latestCallsMadeDeadline;
-        uint256 callCount;
-
-        for (uint256 i; i < 6; i++) {
-            Call[] memory calls = new Call[](1);
-            calls[0] = Call({target: address(target), value: 0, data: CALL_DATA});
-            bytes memory multichainMessage = abi.encode(
-                MultichainMessage({
-                    chainId: block.chainid,
-                    receiverHub: address(receiverHub),
-                    deadline: deadlines[i],
-                    calls: calls
-                })
-            );
-            decoder.setReturnMultichainMessage(multichainMessage);
-            decoder.setReady(readies[i]);
-
-            bytes32 disposition = IReceiverHub.CallsMade.selector;
-            if (timestamp > deadlines[i]) {
-                disposition = IReceiverHub.Expired.selector;
-            } else if (deadlines[i] < latestCallsMadeDeadline) {
-                disposition = IReceiverHub.Stale.selector;
-            } else if (!readies[i]) {
-                disposition = IReceiverHub.Pending.selector;
-            } else {
-                latestCallsMadeDeadline = deadlines[i];
-                callCount++;
-            }
-
-            vm.expectEmit(address(receiverHub));
-            emit IReceiverHub.MultichainMessageReceived(
-                DECODER_SELECTOR,
-                keccak256(multichainMessage),
-                disposition,
-                address(this),
-                address(decoder)
-            );
-
-            (bool success,) = address(receiverHub).call(abi.encodePacked(DECODER_SELECTOR));
-
-            assertTrue(success);
-            assertEq(target.callCount(), callCount);
-            assertEq(receiverHub.latestCallsMadeDeadline(), latestCallsMadeDeadline);
-        }
-    }
-
     function testFuzzFallbackDestination(
         uint64 localChainId,
         uint256 chainId,

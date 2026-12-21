@@ -45,8 +45,8 @@ address constant AVALANCHE_POOL_MANAGER = 0x06380C0e0912312B5150364B9DC4542BA0Db
 ///         of one remote chain, where that chain's real core verifies it. Run once per chain by
 ///         the contracts below.
 abstract contract WormholeIntegrationTest is Test {
-    uint48 internal constant MIN_MESSAGE_TIMEOUT = 7 days;
-    uint48 internal constant MESSAGE_TIMEOUT = 14 days;
+    uint256 internal constant MIN_MESSAGE_TIMEOUT = 7 days;
+    uint256 internal constant MESSAGE_TIMEOUT = 14 days;
 
     uint256 internal deadline;
     SenderHub internal senderHub;
@@ -446,8 +446,7 @@ abstract contract WormholeIntegrationTest is Test {
 
         vm.selectFork(l2Fork);
 
-        // Nothing orders the messages on the remote chain, whoever submits them does. Both come
-        // from one send, so they share a deadline and the Receiver Hub runs both.
+        // Nothing orders the messages on the remote chain, whoever submits them does.
         (bool success,) = WormholeRelayer.relay(
             address(receiverHub), WormholeRelayer.sign(messages[1], L2_WORMHOLE)
         );
@@ -463,70 +462,6 @@ abstract contract WormholeIntegrationTest is Test {
         assertTrue(success);
         assertEq(target.callCount(), 2);
         assertEq(target.dataAt(1), FIRST_DATA);
-    }
-
-    function testRelayOlderSendAfterNewerIsStale() public {
-        Call[] memory olderCalls = new Call[](1);
-        olderCalls[0] = Call({target: address(target), value: 0, data: FIRST_DATA});
-
-        Call[] memory newerCalls = new Call[](1);
-        newerCalls[0] = Call({target: address(target), value: 0, data: SECOND_DATA});
-
-        MultichainAction[] memory actions = new MultichainAction[](1);
-
-        // Send the two actions in consecutive blocks, so the newer one gets a later deadline.
-        actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: olderCalls});
-
-        vm.recordLogs();
-
-        vm.prank(admin);
-        senderHub.sendMultichainActions(actions);
-
-        WormholeRelayer.Message[] memory older =
-            WormholeRelayer.messages(vm.getRecordedLogs(), MAINNET_WORMHOLE);
-
-        vm.roll(block.number + 1);
-        vm.warp(vm.getBlockTimestamp() + 12);
-
-        actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: newerCalls});
-
-        vm.prank(admin);
-        senderHub.sendMultichainActions(actions);
-
-        WormholeRelayer.Message[] memory newer =
-            WormholeRelayer.messages(vm.getRecordedLogs(), MAINNET_WORMHOLE);
-
-        assertEq(older.length, 1);
-        assertEq(newer.length, 1);
-
-        vm.selectFork(l2Fork);
-
-        // Relay the newer message first, which runs.
-        (bool success,) =
-            WormholeRelayer.relay(address(receiverHub), WormholeRelayer.sign(newer[0], L2_WORMHOLE));
-
-        assertTrue(success);
-        assertEq(target.callCount(), 1);
-        assertEq(target.dataAt(0), SECOND_DATA);
-
-        bytes memory olderVM = WormholeRelayer.sign(older[0], L2_WORMHOLE);
-
-        // Relay the older message after it. The Receiver Hub logs it stale and makes no calls, so
-        // it cannot overwrite what the newer message did.
-        vm.expectEmit(address(receiverHub));
-        emit IReceiverHub.MultichainMessageReceived(
-            IWormholeCalls.wormholeCall.selector,
-            keccak256(older[0].payload),
-            bytes32(IReceiverHub.Stale.selector),
-            bob,
-            address(decoder)
-        );
-
-        vm.prank(bob);
-        (success,) = WormholeRelayer.relay(address(receiverHub), olderVM);
-
-        assertTrue(success);
-        assertEq(target.callCount(), 1);
     }
 
     function testRelayTwice() public {
@@ -1215,8 +1150,8 @@ contract WormholeAvalancheTest is
 /// @notice Sends one batch of multichain actions to every remote chain at once, through the one
 ///         Wormhole core on Ethereum, and relays each chain's message to its own fork.
 contract WormholeMultichainTest is Test {
-    uint48 internal constant MIN_MESSAGE_TIMEOUT = 7 days;
-    uint48 internal constant MESSAGE_TIMEOUT = 14 days;
+    uint256 internal constant MIN_MESSAGE_TIMEOUT = 7 days;
+    uint256 internal constant MESSAGE_TIMEOUT = 14 days;
 
     uint256 internal deadline;
 

@@ -188,13 +188,6 @@ Some chains intrinsically sequence actions, while others require the user to con
 externally to the bridge. Given the low frequency of actions, central authority (via `Timelock`),
 and relative simplicity of actions, we do not enforce sequencing.
 
-The `ReceiverHub` does keep an older message from overwriting a newer one. The `SenderHub` gives a
-message sent in a later block a later `deadline`. If the `ReceiverHub` has made the calls of a
-message with a later `deadline`, it makes no calls for the earlier message and logs it `Stale`. It
-never waits for a missing message. Messages from one `sendMultichainActions` call share a
-`deadline`, so they may run in either order. See
-[Reverts and dispositions](./receiver-hub.md#reverts-and-dispositions).
-
 > Note: Sequencing often serves as a more constrained replay protection mechanism. Since we do not
 > enforce sequencing, we also put [Replay Protection](#replay-protection) into its own scope.
 
@@ -225,9 +218,9 @@ required to check by the user's receiver contract. The `Decoder` abstracts this.
 
 ### Expiry
 
-Every message has a `deadline`, which the `SenderHub` sets with `deadlineAt` when it sends the
-message, at least `messageTimeout` after the send. The `ReceiverHub` makes no calls for a message
-past its deadline and succeeds, so the message closes and any Ether it carries reaches the hub. See
+Every message has a `deadline`, which the `SenderHub` sets to the timestamp of the block that sent
+it plus `messageTimeout`. The `ReceiverHub` makes no calls for a message past its deadline
+and succeeds, so the message closes and any Ether it carries reaches the hub. See
 [Reverts and dispositions](./receiver-hub.md#reverts-and-dispositions).
 
 Some bridges also expire messages themselves:
@@ -262,8 +255,3 @@ execution context fails. Nonetheless, we document the system.
 | Arbitrum Orbit | Live ticket in escrow                 | `ArbRetryableTx.redeem`                       |
 | OP Stack       | Hash added to `failedMessages`        | `L2CrossDomainMessenger.relayMessage`         |
 | Polygon Fx     | Hash added to `failedStateSyncHashes` | `StateReceiver.replayFailedStateSyncWithData` |
-
-If a message is past its `deadline` or `Stale`, a retry succeeds without making the calls, so the
-bridge closes the message and accepts no further retry. A message becomes `Stale` once the
-`ReceiverHub` has made the calls of a message sent in a later block. See
-[Reverts and dispositions](./receiver-hub.md#reverts-and-dispositions).

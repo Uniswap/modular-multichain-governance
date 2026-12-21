@@ -147,9 +147,9 @@ every unit of `gasLimit`, and the gas the call did not use.
 ### Value
 
 The encoder sets `l2CallValue` to the sum of the calls' values and adds it to the value of the
-bridge call. On L2 the value arrives with the call to the `ReceiverHub`. If the hub makes the calls,
-it passes each call its own value and keeps none. If the message is past its `deadline` or `Stale`,
-the hub makes no calls and keeps all of the value.
+bridge call. On L2 the value arrives with the call to the `ReceiverHub`. If the message is at or
+before its `deadline`, the hub passes each call its own value and keeps none. If the message is past
+its `deadline`, the hub makes no calls and keeps all of the value.
 
 While a ticket is live after a failed attempt, its call value is held in the ticket's escrow, not
 on the `ReceiverHub` and not on the `SenderHub`'s alias. If the ticket is canceled or expires, the
@@ -159,11 +159,8 @@ value goes to `callValueRefundAddress`, the `Timelock`'s alias.
 
 - **Sequencing.** Each `MultichainAction` is one ticket, and the `Bridge` numbers tickets in the
   order the `Inbox` takes them. A ticket whose first attempt fails can be redeemed at any later
-  time, so it may execute after tickets sent after it. Calls that depend on each other belong in one
-  action, where they run in order and atomically. If the `ReceiverHub` has made the calls of a
-  message sent in a later block, an earlier message that arrives after it makes no calls. The hub
-  logs it `Stale` and succeeds, so the bridge closes the message. See [Reverts and
-  dispositions](./receiver-hub.md#reverts-and-dispositions).
+  time, so it may execute after tickets sent after it. Calls that depend on each other belong in
+  one action, where they run in order and atomically.
 - **Replay.** A ticket is closed once its call succeeds. Each ticket has its own number, so two
   identical actions in one batch are two tickets and both execute.
 - **Expiry.** A ticket that is still live 7 days after it is submitted expires

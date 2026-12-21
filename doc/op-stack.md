@@ -155,11 +155,11 @@ it from the Ether the `Timelock` sends with `sendMultichainActions`. Too little 
 batch with `CallFail`. Any excess stays on the `SenderHub`, where it pays toward later bridge calls
 until the owner calls `withdraw`.
 
-The portal mints the Ether on L2. The `L2CrossDomainMessenger` passes all of it to the `ReceiverHub`
-with the message, and the `ReceiverHub` passes each call its own value. While a message is failed
-the `L2CrossDomainMessenger` holds its Ether, and a successful retry delivers it. If the
-`ReceiverHub` makes the calls, none is left on the `ReceiverHub` or on an alias. If the message is
-past its `deadline` or `Stale`, the `ReceiverHub` makes no calls and keeps all of the Ether.
+The portal mints the Ether on L2. The `L2CrossDomainMessenger` passes all of it to the
+`ReceiverHub` with the message, and the `ReceiverHub` passes each call its own value. While a
+message is failed the `L2CrossDomainMessenger` holds its Ether, and a successful retry delivers it.
+If the message is at or before its `deadline`, none is left on the `ReceiverHub` or on an alias. If
+the message is past its `deadline`, the `ReceiverHub` makes no calls and keeps all of the Ether.
 
 On a chain with a custom gas token, such as X Layer, whose native asset is OKB, the portal reverts
 on any deposit that carries Ether with `OptimismPortal_NotAllowedOnCGTMode()`. An action with call
@@ -171,9 +171,7 @@ as on any other chain.
 - **Sequencing.** Deposits run on L2 in the order they were made on L1, and each `MultichainAction`
   is one deposit. A failed message does not hold up the ones after it, and retries can come in any
   order. Calls that depend on each other belong in one action, where they run in order and
-  atomically. If the `ReceiverHub` has made the calls of a message sent in a later block, an earlier
-  message that arrives after it makes no calls. The hub logs it `Stale` and succeeds, so the bridge
-  closes the message. See [Reverts and dispositions](./receiver-hub.md#reverts-and-dispositions).
+  atomically.
 - **Replay.** The message hash is the hash of the `relayMessage` call, which includes the nonce, so
   two identical actions in one batch both execute. Once a message has succeeded the messenger
   refuses to relay it again.

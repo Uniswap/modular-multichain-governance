@@ -12,30 +12,15 @@ import {MultichainMessage} from "src/types/MultichainMessage.sol";
 /// @notice Receives an array of MultichainAction's from governance, dispatches encoders, and sends
 ///         multichain actions to bridges based on each action's target chain Id.
 contract SenderHub is Owned(msg.sender), ISenderHub {
-    /// @dev Highest message timeout the hub accepts. It keeps `messageLifetimeZeroAt`, at most a
-    ///      timestamp plus twice this value, within a `uint48`.
-    uint48 internal constant MAX_MESSAGE_TIMEOUT = 365 days;
-
-    /// @dev After the owner decreases the timeout, the second value of `deadlineAt` rises one
-    ///      second for every 4 seconds of send time, so lifetimes shrink by 3/4 of a second per
-    ///      second and a decrease of N seconds takes 4N/3 seconds to take full effect. The second
-    ///      value rises 3 seconds per 12-second Ethereum block, and still rises with 6-second
-    ///      blocks.
-    uint256 internal constant DEADLINE_RISE_DIVISOR = 4;
+    /// @dev Highest message timeout the hub accepts, which keeps `block.timestamp + messageTimeout`
+    ///      from overflowing.
+    uint256 internal constant MAX_MESSAGE_TIMEOUT = 365 days;
 
     /// @inheritdoc ISenderHub
-    uint48 public immutable MIN_MESSAGE_TIMEOUT;
-
-    // We declare `messageTimeout` and `messageLifetimeZeroAt` as `uint48`, before the mappings, so
-    // the compiler packs them with `owner` (20 bytes) into storage slot 0: 20 + 6 + 6 = 32 bytes.
-    // `onlyOwner` reads that slot first in `sendMultichainActions`, so reading both values costs no
-    // further cold storage read. A `uint48` timestamp lasts about 8.9 million years.
+    uint256 public immutable MIN_MESSAGE_TIMEOUT;
 
     /// @inheritdoc ISenderHub
-    uint48 public messageTimeout;
-
-    /// @inheritdoc ISenderHub
-    uint48 public messageLifetimeZeroAt;
+    uint256 public messageTimeout;
 
     /// @inheritdoc ISenderHub
     mapping(uint256 chainId => address) public encoders;
@@ -43,7 +28,7 @@ contract SenderHub is Owned(msg.sender), ISenderHub {
     /// @inheritdoc ISenderHub
     mapping(uint256 chainId => address) public receiverHubs;
 
-    constructor(uint48 minMessageTimeout, uint48 initialMessageTimeout) {
+    constructor(uint256 minMessageTimeout, uint256 initialMessageTimeout) {
         require(minMessageTimeout != 0, InvalidMinMessageTimeout());
 
         MIN_MESSAGE_TIMEOUT = minMessageTimeout;
@@ -52,17 +37,8 @@ contract SenderHub is Owned(msg.sender), ISenderHub {
     }
 
     /// @inheritdoc ISenderHub
-    function setMessageTimeout(uint48 newMessageTimeout) public onlyOwner {
+    function setMessageTimeout(uint256 newMessageTimeout) public onlyOwner {
         _setMessageTimeout(newMessageTimeout);
-    }
-
-    /// @inheritdoc ISenderHub
-    function deadlineAt(uint256 sendTime) public view returns (uint256) {
-        uint256 timeoutDeadline = sendTime + messageTimeout;
-        uint256 divisor = DEADLINE_RISE_DIVISOR;
-        uint256 transitionDeadline = (sendTime + (divisor - 1) * messageLifetimeZeroAt) / divisor;
-
-        return timeoutDeadline > transitionDeadline ? timeoutDeadline : transitionDeadline;
     }
 
     /// @inheritdoc ISenderHub
@@ -88,10 +64,6 @@ contract SenderHub is Owned(msg.sender), ISenderHub {
 
     /// @inheritdoc ISenderHub
     function sendMultichainActions(MultichainAction[] calldata actions) public payable onlyOwner {
-        // Give every message this call sends the same deadline, so the Receiver Hub never finds
-        // one of them stale because another from this call ran first.
-        uint256 deadline = deadlineAt(block.timestamp);
-
         for (uint256 i; i < actions.length; i++) {
             uint256 chainId = actions[i].chainId;
             address encoder = encoders[chainId];
@@ -114,7 +86,10 @@ contract SenderHub is Owned(msg.sender), ISenderHub {
 
                 bytes memory multichainMessage = abi.encode(
                     MultichainMessage({
-                        chainId: chainId, receiverHub: receiverHub, deadline: deadline, calls: calls
+                        chainId: chainId,
+                        receiverHub: receiverHub,
+                        deadline: block.timestamp + messageTimeout,
+                        calls: calls
                     })
                 );
                 messageHash = keccak256(multichainMessage);
@@ -138,27 +113,16 @@ contract SenderHub is Owned(msg.sender), ISenderHub {
         }
     }
 
-    /// @dev Sets the message timeout and `messageLifetimeZeroAt`, reverting if the timeout is below
-    ///      `MIN_MESSAGE_TIMEOUT` or above `MAX_MESSAGE_TIMEOUT`.
-    function _setMessageTimeout(uint48 newMessageTimeout) internal {
+    /// @dev Sets the message timeout, reverting if it is below `MIN_MESSAGE_TIMEOUT` or above
+    ///      `MAX_MESSAGE_TIMEOUT`.
+    function _setMessageTimeout(uint256 newMessageTimeout) internal {
         require(
             newMessageTimeout >= MIN_MESSAGE_TIMEOUT && newMessageTimeout <= MAX_MESSAGE_TIMEOUT,
             InvalidMessageTimeout()
         );
 
-        // Set `messageLifetimeZeroAt` so that, in this block, the second value of `deadlineAt`
-        // equals the deadline a message gets before the change. Then no later send gets an
-        // earlier deadline. Adding `divisor - 2` before dividing by `divisor - 1` rounds up, so
-        // the second value is never a second short. The result fits in a `uint48`, since it is at
-        // most a timestamp plus 4/3 of `MAX_MESSAGE_TIMEOUT`.
-        uint256 divisor = DEADLINE_RISE_DIVISOR;
-        uint256 deadline = deadlineAt(block.timestamp);
-        uint256 lifetimeZeroAt =
-            (divisor * deadline - block.timestamp + divisor - 2) / (divisor - 1);
-        // forge-lint: disable-next-line(unsafe-typecast)
-        messageLifetimeZeroAt = uint48(lifetimeZeroAt);
         messageTimeout = newMessageTimeout;
 
-        emit SetMessageTimeout(newMessageTimeout, messageLifetimeZeroAt);
+        emit SetMessageTimeout(newMessageTimeout);
     }
 }
