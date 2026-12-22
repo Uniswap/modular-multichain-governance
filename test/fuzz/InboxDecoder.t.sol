@@ -7,7 +7,7 @@ import {IArbitrumCalls} from "src/modules/arbitrum-orbit/IArbitrumCalls.sol";
 import {InboxDecoder} from "src/modules/arbitrum-orbit/InboxDecoder.sol";
 import {Call} from "src/types/Call.sol";
 import {MultichainAction} from "src/types/MultichainAction.sol";
-import {MultichainMessage} from "src/types/MultichainMessage.sol";
+import {MultichainMessages} from "test/utils/MultichainMessages.sol";
 
 contract InboxDecoderFuzzTest is Test {
     uint160 internal constant ARBITRUM_ALIAS = uint160(0x1111000000000000000000000000000000001111);
@@ -37,14 +37,12 @@ contract InboxDecoderFuzzTest is Test {
             calls[i] = Call({target: vm.addr(i + 1), value: i, data: abi.encode(i)});
         }
 
-        bytes memory multichainMessage = abi.encode(
-            MultichainMessage({
-                messageId: 0,
-                receiverHub: receiverHub,
-                deadline: block.timestamp,
-                action: MultichainAction({chainId: block.chainid, calls: calls})
-            })
-        );
+        bytes memory multichainMessage = MultichainMessages.encode({
+            messageId: 0,
+            receiverHub: receiverHub,
+            deadline: block.timestamp,
+            action: MultichainAction({chainId: block.chainid, calls: calls})
+        });
 
         bytes memory payload = abi.encodeCall(IArbitrumCalls.arbitrumCall, (multichainMessage));
 

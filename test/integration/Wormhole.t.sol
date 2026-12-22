@@ -15,10 +15,10 @@ import {WormholeEncoder} from "src/modules/wormhole/WormholeEncoder.sol";
 import {WormholeError} from "src/modules/wormhole/WormholeError.sol";
 import {Call} from "src/types/Call.sol";
 import {MultichainAction} from "src/types/MultichainAction.sol";
-import {MultichainMessage} from "src/types/MultichainMessage.sol";
 import {MockTarget} from "test/mocks/MockTarget.sol";
 import {IPoolManager} from "test/utils/IPoolManager.sol";
 import {IWormholeCore} from "test/utils/IWormholeCore.sol";
+import {MultichainMessages} from "test/utils/MultichainMessages.sol";
 import {WormholeRelayer} from "test/utils/WormholeRelayer.sol";
 
 // Fork blocks are pinned so runs are reproducible and RPC responses are cached. The mainnet block
@@ -161,24 +161,20 @@ abstract contract WormholeIntegrationTest is Test {
 
         // Expect the Sender Hub and the Receiver Hub to log the same hash for the message.
         bytes32 messageHash = keccak256(
-            abi.encode(
-                MultichainMessage({
-                    messageId: 0,
-                    receiverHub: address(receiverHub),
-                    deadline: deadline,
-                    action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
-                })
-            )
-        );
-
-        bytes memory payload = abi.encode(
-            MultichainMessage({
+            MultichainMessages.encode({
                 messageId: 0,
                 receiverHub: address(receiverHub),
                 deadline: deadline,
                 action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
             })
         );
+
+        bytes memory payload = MultichainMessages.encode({
+            messageId: 0,
+            receiverHub: address(receiverHub),
+            deadline: deadline,
+            action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
+        });
         uint64 sequence = IWormholeCore(MAINNET_WORMHOLE).nextSequence(address(senderHub));
 
         assertEq(IWormhole(MAINNET_WORMHOLE).messageFee(), 0);
@@ -406,14 +402,12 @@ abstract contract WormholeIntegrationTest is Test {
         for (uint256 i; i < 2; i++) {
             assertEq(
                 messages[i].payload,
-                abi.encode(
-                    MultichainMessage({
-                        messageId: i,
-                        receiverHub: address(receiverHub),
-                        deadline: deadline,
-                        action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
-                    })
-                )
+                MultichainMessages.encode({
+                    messageId: i,
+                    receiverHub: address(receiverHub),
+                    deadline: deadline,
+                    action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
+                })
             );
         }
         assertEq(messages[0].sequence + 1, messages[1].sequence);
@@ -664,14 +658,12 @@ abstract contract WormholeIntegrationTest is Test {
         actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: calls});
 
         bytes32 messageHash = keccak256(
-            abi.encode(
-                MultichainMessage({
-                    messageId: 0,
-                    receiverHub: address(receiverHub),
-                    deadline: deadline,
-                    action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
-                })
-            )
+            MultichainMessages.encode({
+                messageId: 0,
+                receiverHub: address(receiverHub),
+                deadline: deadline,
+                action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
+            })
         );
 
         vm.recordLogs();
@@ -845,14 +837,12 @@ abstract contract WormholeIntegrationTest is Test {
                 IWormhole.publishMessage,
                 (
                     0,
-                    abi.encode(
-                        MultichainMessage({
-                            messageId: 0,
-                            receiverHub: address(receiverHub),
-                            deadline: deadline,
-                            action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
-                        })
-                    ),
+                    MultichainMessages.encode({
+                        messageId: 0,
+                        receiverHub: address(receiverHub),
+                        deadline: deadline,
+                        action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
+                    }),
                     CONSISTENCY_LEVEL
                 )
             ),
@@ -872,14 +862,12 @@ abstract contract WormholeIntegrationTest is Test {
         assertEq(messages[0].emitterAddress, bytes32(uint256(uint160(address(impostor)))));
         assertEq(
             messages[0].payload,
-            abi.encode(
-                MultichainMessage({
-                    messageId: 0,
-                    receiverHub: address(receiverHub),
-                    deadline: deadline,
-                    action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
-                })
-            )
+            MultichainMessages.encode({
+                messageId: 0,
+                receiverHub: address(receiverHub),
+                deadline: deadline,
+                action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
+            })
         );
 
         vm.selectFork(l2Fork);
@@ -910,14 +898,12 @@ abstract contract WormholeIntegrationTest is Test {
         IWormhole(MAINNET_WORMHOLE)
             .publishMessage(
                 0,
-                abi.encode(
-                    MultichainMessage({
-                        messageId: 0,
-                        receiverHub: address(receiverHub),
-                        deadline: deadline,
-                        action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
-                    })
-                ),
+                MultichainMessages.encode({
+                    messageId: 0,
+                    receiverHub: address(receiverHub),
+                    deadline: deadline,
+                    action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
+                }),
                 CONSISTENCY_LEVEL
             );
 
@@ -952,14 +938,12 @@ abstract contract WormholeIntegrationTest is Test {
         IWormhole(L2_WORMHOLE)
             .publishMessage(
                 0,
-                abi.encode(
-                    MultichainMessage({
-                        messageId: 0,
-                        receiverHub: address(receiverHub),
-                        deadline: deadline,
-                        action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
-                    })
-                ),
+                MultichainMessages.encode({
+                    messageId: 0,
+                    receiverHub: address(receiverHub),
+                    deadline: deadline,
+                    action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
+                }),
                 CONSISTENCY_LEVEL
             );
 
@@ -971,14 +955,12 @@ abstract contract WormholeIntegrationTest is Test {
         assertEq(messages[0].emitterAddress, bytes32(uint256(uint160(address(senderHub)))));
         assertEq(
             messages[0].payload,
-            abi.encode(
-                MultichainMessage({
-                    messageId: 0,
-                    receiverHub: address(receiverHub),
-                    deadline: deadline,
-                    action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
-                })
-            )
+            MultichainMessages.encode({
+                messageId: 0,
+                receiverHub: address(receiverHub),
+                deadline: deadline,
+                action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
+            })
         );
         assertEq(messages[0].emitterChainId, L2_WORMHOLE_CHAIN_ID);
         assertNotEq(messages[0].emitterChainId, MAINNET_WORMHOLE_CHAIN_ID);
@@ -1047,14 +1029,12 @@ abstract contract WormholeIntegrationTest is Test {
             emitterAddress: bytes32(uint256(uint160(address(senderHub)))),
             sequence: IWormholeCore(MAINNET_WORMHOLE).nextSequence(address(senderHub)),
             consistencyLevel: CONSISTENCY_LEVEL,
-            payload: abi.encode(
-                MultichainMessage({
-                    messageId: 0,
-                    receiverHub: address(receiverHub),
-                    deadline: deadline,
-                    action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
-                })
-            )
+            payload: MultichainMessages.encode({
+                messageId: 0,
+                receiverHub: address(receiverHub),
+                deadline: deadline,
+                action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
+            })
         });
 
         vm.selectFork(l2Fork);
@@ -1117,14 +1097,12 @@ abstract contract WormholeIntegrationTest is Test {
             emitterAddress: messages[0].emitterAddress,
             sequence: messages[0].sequence,
             consistencyLevel: messages[0].consistencyLevel,
-            payload: abi.encode(
-                MultichainMessage({
-                    messageId: 0,
-                    receiverHub: address(receiverHub),
-                    deadline: deadline,
-                    action: MultichainAction({chainId: L2_CHAIN_ID, calls: forgedCalls})
-                })
-            )
+            payload: MultichainMessages.encode({
+                messageId: 0,
+                receiverHub: address(receiverHub),
+                deadline: deadline,
+                action: MultichainAction({chainId: L2_CHAIN_ID, calls: forgedCalls})
+            })
         });
 
         assertNotEq(WormholeRelayer.hash(forged), WormholeRelayer.hash(messages[0]));
@@ -1339,16 +1317,14 @@ contract WormholeMultichainTest is Test {
                 remotes[i].chainId,
                 MAINNET_WORMHOLE,
                 keccak256(
-                    abi.encode(
-                        MultichainMessage({
-                            messageId: i,
-                            receiverHub: address(remotes[i].receiverHub),
-                            deadline: deadline,
-                            action: MultichainAction({
-                                chainId: remotes[i].chainId, calls: actions[i].calls
-                            })
+                    MultichainMessages.encode({
+                        messageId: i,
+                        receiverHub: address(remotes[i].receiverHub),
+                        deadline: deadline,
+                        action: MultichainAction({
+                            chainId: remotes[i].chainId, calls: actions[i].calls
                         })
-                    )
+                    })
                 ),
                 address(encoder)
             );
@@ -1367,16 +1343,12 @@ contract WormholeMultichainTest is Test {
             assertEq(messages[i].sequence, sequence + i);
             assertEq(
                 messages[i].payload,
-                abi.encode(
-                    MultichainMessage({
-                        messageId: i,
-                        receiverHub: address(remotes[i].receiverHub),
-                        deadline: deadline,
-                        action: MultichainAction({
-                            chainId: remotes[i].chainId, calls: actions[i].calls
-                        })
-                    })
-                )
+                MultichainMessages.encode({
+                    messageId: i,
+                    receiverHub: address(remotes[i].receiverHub),
+                    deadline: deadline,
+                    action: MultichainAction({chainId: remotes[i].chainId, calls: actions[i].calls})
+                })
             );
 
             vm.selectFork(remotes[i].fork);
@@ -1389,16 +1361,14 @@ contract WormholeMultichainTest is Test {
             emit IReceiverHub.MultichainMessageReceived(
                 IWormholeCalls.wormholeCall.selector,
                 keccak256(
-                    abi.encode(
-                        MultichainMessage({
-                            messageId: i,
-                            receiverHub: address(remotes[i].receiverHub),
-                            deadline: deadline,
-                            action: MultichainAction({
-                                chainId: remotes[i].chainId, calls: actions[i].calls
-                            })
+                    MultichainMessages.encode({
+                        messageId: i,
+                        receiverHub: address(remotes[i].receiverHub),
+                        deadline: deadline,
+                        action: MultichainAction({
+                            chainId: remotes[i].chainId, calls: actions[i].calls
                         })
-                    )
+                    })
                 ),
                 IReceiverHub.Disposition.CallsMade,
                 address(this),

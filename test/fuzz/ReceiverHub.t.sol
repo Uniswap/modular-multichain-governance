@@ -6,9 +6,9 @@ import {ReceiverHub} from "src/ReceiverHub.sol";
 import {IReceiverHub} from "src/interfaces/IReceiverHub.sol";
 import {Call} from "src/types/Call.sol";
 import {MultichainAction} from "src/types/MultichainAction.sol";
-import {MultichainMessage} from "src/types/MultichainMessage.sol";
 import {MockDecoder} from "test/mocks/MockDecoder.sol";
 import {MockTarget} from "test/mocks/MockTarget.sol";
+import {MultichainMessages} from "test/utils/MultichainMessages.sol";
 
 contract ReceiverHubFuzzTest is Test {
     address internal admin = vm.addr(100);
@@ -138,14 +138,12 @@ contract ReceiverHubFuzzTest is Test {
         emit IReceiverHub.MultichainMessageReceived(
             selector,
             keccak256(
-                abi.encode(
-                    MultichainMessage({
-                        messageId: 0,
-                        receiverHub: address(receiverHub),
-                        deadline: type(uint256).max,
-                        action: MultichainAction({chainId: block.chainid, calls: calls})
-                    })
-                )
+                MultichainMessages.encode({
+                    messageId: 0,
+                    receiverHub: address(receiverHub),
+                    deadline: type(uint256).max,
+                    action: MultichainAction({chainId: block.chainid, calls: calls})
+                })
             ),
             IReceiverHub.Disposition.CallsMade,
             caller,
@@ -180,14 +178,12 @@ contract ReceiverHubFuzzTest is Test {
 
         Call[] memory calls = new Call[](1);
         calls[0] = Call({target: address(target), value: 0, data: CALL_DATA});
-        bytes memory multichainMessage = abi.encode(
-            MultichainMessage({
-                messageId: 0,
-                receiverHub: address(receiverHub),
-                deadline: deadline,
-                action: MultichainAction({chainId: block.chainid, calls: calls})
-            })
-        );
+        bytes memory multichainMessage = MultichainMessages.encode({
+            messageId: 0,
+            receiverHub: address(receiverHub),
+            deadline: deadline,
+            action: MultichainAction({chainId: block.chainid, calls: calls})
+        });
         decoder.setReturnMultichainMessage(multichainMessage);
 
         vm.warp(timestamp);
@@ -223,14 +219,12 @@ contract ReceiverHubFuzzTest is Test {
 
         Call[] memory calls = new Call[](1);
         calls[0] = Call({target: address(target), value: 0, data: CALL_DATA});
-        bytes memory multichainMessage = abi.encode(
-            MultichainMessage({
-                messageId: 0,
-                receiverHub: address(receiverHub),
-                deadline: deadline,
-                action: MultichainAction({chainId: block.chainid, calls: calls})
-            })
-        );
+        bytes memory multichainMessage = MultichainMessages.encode({
+            messageId: 0,
+            receiverHub: address(receiverHub),
+            deadline: deadline,
+            action: MultichainAction({chainId: block.chainid, calls: calls})
+        });
         decoder.setReturnMultichainMessage(multichainMessage);
         decoder.setReady(ready);
 
@@ -336,14 +330,12 @@ contract ReceiverHubFuzzTest is Test {
         Call[] memory calls = new Call[](1);
         calls[0] = Call({target: address(target), value: 0, data: abi.encode(chainId)});
         decoder.setReturnMultichainMessage(
-            abi.encode(
-                MultichainMessage({
-                    messageId: 0,
-                    receiverHub: boundReceiverHub,
-                    deadline: type(uint256).max,
-                    action: MultichainAction({chainId: chainId, calls: calls})
-                })
-            )
+            MultichainMessages.encode({
+                messageId: 0,
+                receiverHub: boundReceiverHub,
+                deadline: type(uint256).max,
+                action: MultichainAction({chainId: chainId, calls: calls})
+            })
         );
 
         (bool success, bytes memory returnData) =
@@ -501,14 +493,12 @@ contract ReceiverHubFuzzTest is Test {
 
         messages = new bytes[](MESSAGE_COUNT);
         for (uint256 i; i < MESSAGE_COUNT; i++) {
-            messages[i] = abi.encode(
-                MultichainMessage({
-                    messageId: firstMessageId + i,
-                    receiverHub: receiverHub,
-                    deadline: type(uint256).max,
-                    action: MultichainAction({chainId: block.chainid, calls: calls})
-                })
-            );
+            messages[i] = MultichainMessages.encode({
+                messageId: firstMessageId + i,
+                receiverHub: receiverHub,
+                deadline: type(uint256).max,
+                action: MultichainAction({chainId: block.chainid, calls: calls})
+            });
         }
     }
 

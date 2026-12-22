@@ -11,8 +11,8 @@ import {
 } from "src/modules/optimism-messenger/L1CrossDomainMessengerDecoder.sol";
 import {Call} from "src/types/Call.sol";
 import {MultichainAction} from "src/types/MultichainAction.sol";
-import {MultichainMessage} from "src/types/MultichainMessage.sol";
 import {MockMessenger} from "test/mocks/MockMessenger.sol";
+import {MultichainMessages} from "test/utils/MultichainMessages.sol";
 
 contract L1CrossDomainMessengerDecoderFuzzTest is Test {
     /// @dev Sender the messenger holds while it is not relaying, which the mock treats as unset.
@@ -57,14 +57,12 @@ contract L1CrossDomainMessengerDecoderFuzzTest is Test {
             calls[i] = Call({target: vm.addr(i + 1), value: i, data: abi.encode(i)});
         }
 
-        bytes memory multichainMessage = abi.encode(
-            MultichainMessage({
-                messageId: 0,
-                receiverHub: receiverHub,
-                deadline: block.timestamp,
-                action: MultichainAction({chainId: block.chainid, calls: calls})
-            })
-        );
+        bytes memory multichainMessage = MultichainMessages.encode({
+            messageId: 0,
+            receiverHub: receiverHub,
+            deadline: block.timestamp,
+            action: MultichainAction({chainId: block.chainid, calls: calls})
+        });
 
         bytes memory payload = abi.encodeCall(
             ICrossDomainMessengerCalls.crossDomainMessengerCall, (multichainMessage)

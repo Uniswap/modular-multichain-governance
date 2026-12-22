@@ -12,7 +12,7 @@ import {
 } from "src/modules/optimism-messenger/L1CrossDomainMessengerEncoder.sol";
 import {Call} from "src/types/Call.sol";
 import {MultichainAction} from "src/types/MultichainAction.sol";
-import {MultichainMessage} from "src/types/MultichainMessage.sol";
+import {MultichainMessages} from "test/utils/MultichainMessages.sol";
 
 contract L1CrossDomainMessengerEncoderFuzzTest is Test {
     address internal admin = vm.addr(100);
@@ -110,14 +110,12 @@ contract L1CrossDomainMessengerEncoderFuzzTest is Test {
             calls[i] = Call({target: vm.addr(i + 1), value: callValue, data: abi.encode(i)});
         }
 
-        bytes memory multichainMessage = abi.encode(
-            MultichainMessage({
-                messageId: 0,
-                receiverHub: receiverHub,
-                deadline: block.timestamp,
-                action: MultichainAction({chainId: chainId, calls: calls})
-            })
-        );
+        bytes memory multichainMessage = MultichainMessages.encode({
+            messageId: 0,
+            receiverHub: receiverHub,
+            deadline: block.timestamp,
+            action: MultichainAction({chainId: chainId, calls: calls})
+        });
 
         Call[] memory bridgeCalls = encoder.encode(chainId, receiverHub, value, multichainMessage);
 

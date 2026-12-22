@@ -18,7 +18,7 @@ interface IEncoder {
     /// @param receiverHub Receiver Hub on the target chain, as configured on SenderHub.
     ///        Modules that do not address a receiver may ignore it.
     /// @param value Sum of the values of the calls in the message.
-    /// @param multichainMessage Encoded `MultichainMessage`, which the module carries unchanged.
+    /// @param multichainMessage Encoded multichain message, which the module carries unchanged.
     /// @return Bridge call(s) for SenderHub to make.
     function encode(
         uint256 chainId,

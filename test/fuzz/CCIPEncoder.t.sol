@@ -7,8 +7,8 @@ import {CCIPEncoder} from "src/modules/ccip/CCIPEncoder.sol";
 import {EVM2AnyMessage, EVMTokenAmount, IRouterClient} from "src/modules/ccip/IRouterClient.sol";
 import {Call} from "src/types/Call.sol";
 import {MultichainAction} from "src/types/MultichainAction.sol";
-import {MultichainMessage} from "src/types/MultichainMessage.sol";
 import {MockRouter} from "test/mocks/MockRouter.sol";
+import {MultichainMessages} from "test/utils/MultichainMessages.sol";
 
 contract CCIPEncoderFuzzTest is Test {
     address internal admin = vm.addr(101);
@@ -78,14 +78,12 @@ contract CCIPEncoderFuzzTest is Test {
         for (uint256 i; i < callCount; i++) {
             calls[i] = Call({target: vm.addr(i + 1), value: 0, data: abi.encode(i)});
         }
-        bytes memory multichainMessage = abi.encode(
-            MultichainMessage({
-                messageId: 0,
-                receiverHub: receiverHub,
-                deadline: block.timestamp,
-                action: MultichainAction({chainId: chainId, calls: calls})
-            })
-        );
+        bytes memory multichainMessage = MultichainMessages.encode({
+            messageId: 0,
+            receiverHub: receiverHub,
+            deadline: block.timestamp,
+            action: MultichainAction({chainId: chainId, calls: calls})
+        });
 
         Call[] memory bridgeCalls = encoder.encode(chainId, receiverHub, 0, multichainMessage);
 
@@ -159,14 +157,12 @@ contract CCIPEncoderFuzzTest is Test {
         for (uint256 i; i < callCount; i++) {
             calls[i] = Call({target: vm.addr(i + 1), value: 0, data: abi.encode(i)});
         }
-        bytes memory multichainMessage = abi.encode(
-            MultichainMessage({
-                messageId: 0,
-                receiverHub: fixedReceiverHub,
-                deadline: block.timestamp,
-                action: MultichainAction({chainId: CHAIN_ID, calls: calls})
-            })
-        );
+        bytes memory multichainMessage = MultichainMessages.encode({
+            messageId: 0,
+            receiverHub: fixedReceiverHub,
+            deadline: block.timestamp,
+            action: MultichainAction({chainId: CHAIN_ID, calls: calls})
+        });
 
         vm.expectRevert(IEncoder.InvalidCallValue.selector);
         encoder.encode(CHAIN_ID, fixedReceiverHub, value, multichainMessage);

@@ -35,7 +35,7 @@ contract WormholeDecoder is IDecoder {
     /// @dev Messages may be relayed in any order, and more than once. The Receiver Hub makes the
     ///      calls of each message at most once.
     /// @param data Encoded `wormholeCall` function.
-    /// @return Encoded `MultichainMessage`, as SenderHub sent it.
+    /// @return Encoded multichain message, as SenderHub sent it.
     /// @return Always true, so the Receiver Hub never logs a message from this decoder as
     ///         `Pending`.
     function decode(address, bytes calldata data) public view returns (bytes memory, bool) {

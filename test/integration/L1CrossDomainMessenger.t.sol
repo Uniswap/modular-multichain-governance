@@ -20,11 +20,11 @@ import {
 } from "src/modules/optimism-messenger/L1CrossDomainMessengerEncoder.sol";
 import {Call} from "src/types/Call.sol";
 import {MultichainAction} from "src/types/MultichainAction.sol";
-import {MultichainMessage} from "src/types/MultichainMessage.sol";
 import {MockTarget} from "test/mocks/MockTarget.sol";
 import {IOptimismCrossDomainMessenger} from "test/utils/IOptimismCrossDomainMessenger.sol";
 import {IOptimismPortal2} from "test/utils/IOptimismPortal2.sol";
 import {IPoolManager} from "test/utils/IPoolManager.sol";
+import {MultichainMessages} from "test/utils/MultichainMessages.sol";
 import {OpStackRelayer} from "test/utils/OpStackRelayer.sol";
 
 // Fork blocks are pinned so runs are reproducible and RPC responses are cached, bump them together
@@ -102,7 +102,7 @@ abstract contract L1CrossDomainMessengerIntegrationTest is Test {
     uint256 internal constant MAX_DEPOSIT_DATA_LENGTH = 120_000;
 
     // Most call data one call can carry, a multiple of 32 bytes, as `doc/op-stack.md` derives.
-    uint256 internal constant MAX_CALL_DATA_LENGTH = 119_232;
+    uint256 internal constant MAX_CALL_DATA_LENGTH = 119_264;
 
     // Calls in the action that runs out of the gas a message without a minimum gas limit gets.
     uint256 internal constant HEAVY_CALL_COUNT = 8;
@@ -185,26 +185,23 @@ abstract contract L1CrossDomainMessengerIntegrationTest is Test {
 
         // Expect the Sender Hub and the Receiver Hub to log the same hash for the message.
         bytes32 multichainMessageHash = keccak256(
-            abi.encode(
-                MultichainMessage({
-                    messageId: 0,
-                    receiverHub: address(receiverHub),
-                    deadline: deadline,
-                    action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
-                })
-            )
+            MultichainMessages.encode({
+                messageId: 0,
+                receiverHub: address(receiverHub),
+                deadline: deadline,
+                action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
+            })
         );
 
+        bytes memory multichainMessage = MultichainMessages.encode({
+            messageId: 0,
+            receiverHub: address(receiverHub),
+            deadline: deadline,
+            action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
+        });
+
         bytes memory message = abi.encodeCall(
-            ICrossDomainMessengerCalls.crossDomainMessengerCall,
-            (abi.encode(
-                    MultichainMessage({
-                        messageId: 0,
-                        receiverHub: address(receiverHub),
-                        deadline: deadline,
-                        action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
-                    })
-                ))
+            ICrossDomainMessengerCalls.crossDomainMessengerCall, (multichainMessage)
         );
 
         IOptimismCrossDomainMessenger l1Messenger = IOptimismCrossDomainMessenger(L1_MESSENGER);
@@ -509,6 +506,13 @@ abstract contract L1CrossDomainMessengerIntegrationTest is Test {
         calls[0] = Call({target: address(target), value: 0, data: CALL_DATA});
 
         MockTarget impostor = new MockTarget();
+        bytes memory multichainMessage = MultichainMessages.encode({
+            messageId: 0,
+            receiverHub: address(receiverHub),
+            deadline: deadline,
+            action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
+        });
+
         impostor.setReenter(
             L1_MESSENGER,
             abi.encodeCall(
@@ -516,15 +520,7 @@ abstract contract L1CrossDomainMessengerIntegrationTest is Test {
                 (
                     address(receiverHub),
                     abi.encodeCall(
-                        ICrossDomainMessengerCalls.crossDomainMessengerCall,
-                        (abi.encode(
-                                MultichainMessage({
-                                    messageId: 0,
-                                    receiverHub: address(receiverHub),
-                                    deadline: deadline,
-                                    action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
-                                })
-                            ))
+                        ICrossDomainMessengerCalls.crossDomainMessengerCall, (multichainMessage)
                     ),
                     MIN_GAS_LIMIT
                 )
@@ -559,15 +555,7 @@ abstract contract L1CrossDomainMessengerIntegrationTest is Test {
                 (
                     L2_MESSENGER,
                     abi.encodeCall(
-                        ICrossDomainMessengerCalls.crossDomainMessengerCall,
-                        (abi.encode(
-                                MultichainMessage({
-                                    messageId: 0,
-                                    receiverHub: address(receiverHub),
-                                    deadline: deadline,
-                                    action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
-                                })
-                            ))
+                        ICrossDomainMessengerCalls.crossDomainMessengerCall, (multichainMessage)
                     )
                 )
             ),
@@ -600,20 +588,19 @@ abstract contract L1CrossDomainMessengerIntegrationTest is Test {
 
         vm.recordLogs();
 
+        bytes memory multichainMessage = MultichainMessages.encode({
+            messageId: 0,
+            receiverHub: address(receiverHub),
+            deadline: deadline,
+            action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
+        });
+
         vm.prank(bob, bob);
         ICrossDomainMessenger(L1_MESSENGER)
             .sendMessage(
                 address(receiverHub),
                 abi.encodeCall(
-                    ICrossDomainMessengerCalls.crossDomainMessengerCall,
-                    (abi.encode(
-                            MultichainMessage({
-                                messageId: 0,
-                                receiverHub: address(receiverHub),
-                                deadline: deadline,
-                                action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
-                            })
-                        ))
+                    ICrossDomainMessengerCalls.crossDomainMessengerCall, (multichainMessage)
                 ),
                 MIN_GAS_LIMIT
             );
@@ -642,16 +629,15 @@ abstract contract L1CrossDomainMessengerIntegrationTest is Test {
         Call[] memory calls = new Call[](1);
         calls[0] = Call({target: address(target), value: 0, data: CALL_DATA});
 
+        bytes memory multichainMessage = MultichainMessages.encode({
+            messageId: 0,
+            receiverHub: address(receiverHub),
+            deadline: deadline,
+            action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
+        });
+
         bytes memory message = abi.encodeCall(
-            ICrossDomainMessengerCalls.crossDomainMessengerCall,
-            (abi.encode(
-                    MultichainMessage({
-                        messageId: 0,
-                        receiverHub: address(receiverHub),
-                        deadline: deadline,
-                        action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
-                    })
-                ))
+            ICrossDomainMessengerCalls.crossDomainMessengerCall, (multichainMessage)
         );
 
         // The alias of the Sender Hub is the caller of a deposit it makes on the portal directly,
@@ -686,14 +672,12 @@ abstract contract L1CrossDomainMessengerIntegrationTest is Test {
         actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: calls});
 
         bytes32 multichainMessageHash = keccak256(
-            abi.encode(
-                MultichainMessage({
-                    messageId: 0,
-                    receiverHub: address(receiverHub),
-                    deadline: deadline,
-                    action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
-                })
-            )
+            MultichainMessages.encode({
+                messageId: 0,
+                receiverHub: address(receiverHub),
+                deadline: deadline,
+                action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
+            })
         );
 
         vm.recordLogs();
@@ -905,6 +889,13 @@ abstract contract L1CrossDomainMessengerIntegrationTest is Test {
 
         IOptimismCrossDomainMessenger l1Messenger = IOptimismCrossDomainMessenger(L1_MESSENGER);
 
+        bytes memory multichainMessage = MultichainMessages.encode({
+            messageId: 0,
+            receiverHub: address(receiverHub),
+            deadline: deadline,
+            action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
+        });
+
         bytes memory relayMessage = abi.encodeCall(
             IOptimismCrossDomainMessenger.relayMessage,
             (
@@ -914,15 +905,7 @@ abstract contract L1CrossDomainMessengerIntegrationTest is Test {
                 0,
                 LARGE_MIN_GAS_LIMIT,
                 abi.encodeCall(
-                    ICrossDomainMessengerCalls.crossDomainMessengerCall,
-                    (abi.encode(
-                            MultichainMessage({
-                                messageId: 0,
-                                receiverHub: address(receiverHub),
-                                deadline: deadline,
-                                action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
-                            })
-                        ))
+                    ICrossDomainMessengerCalls.crossDomainMessengerCall, (multichainMessage)
                 )
             )
         );
@@ -1092,16 +1075,14 @@ contract L1CrossDomainMessengerMultichainTest is Test {
                 remotes[i].chainId,
                 remotes[i].l1Messenger,
                 keccak256(
-                    abi.encode(
-                        MultichainMessage({
-                            messageId: i,
-                            receiverHub: address(remotes[i].receiverHub),
-                            deadline: deadline,
-                            action: MultichainAction({
-                                chainId: remotes[i].chainId, calls: actions[i].calls
-                            })
+                    MultichainMessages.encode({
+                        messageId: i,
+                        receiverHub: address(remotes[i].receiverHub),
+                        deadline: deadline,
+                        action: MultichainAction({
+                            chainId: remotes[i].chainId, calls: actions[i].calls
                         })
-                    )
+                    })
                 ),
                 address(encoder)
             );
@@ -1133,16 +1114,14 @@ contract L1CrossDomainMessengerMultichainTest is Test {
             emit IReceiverHub.MultichainMessageReceived(
                 ICrossDomainMessengerCalls.crossDomainMessengerCall.selector,
                 keccak256(
-                    abi.encode(
-                        MultichainMessage({
-                            messageId: i,
-                            receiverHub: address(remotes[i].receiverHub),
-                            deadline: deadline,
-                            action: MultichainAction({
-                                chainId: remotes[i].chainId, calls: actions[i].calls
-                            })
+                    MultichainMessages.encode({
+                        messageId: i,
+                        receiverHub: address(remotes[i].receiverHub),
+                        deadline: deadline,
+                        action: MultichainAction({
+                            chainId: remotes[i].chainId, calls: actions[i].calls
                         })
-                    )
+                    })
                 ),
                 IReceiverHub.Disposition.CallsMade,
                 L2_MESSENGER,

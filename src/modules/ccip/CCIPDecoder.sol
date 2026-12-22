@@ -34,7 +34,7 @@ contract CCIPDecoder is IDecoder {
     /// @notice Decodes a message from Chainlink CCIP's Router contract.
     /// @param caller Account that called the Receiver Hub. MUST be the Router.
     /// @param data Data encoded in `ccipReceive` from Router.
-    /// @return Encoded `MultichainMessage`, as SenderHub sent it.
+    /// @return Encoded multichain message, as SenderHub sent it.
     /// @return Always true, so the Receiver Hub never logs a message from this decoder as
     ///         `Pending`.
     function decode(address caller, bytes calldata data) public view returns (bytes memory, bool) {

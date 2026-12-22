@@ -75,14 +75,14 @@ it needs `setSupportsInterface(0x85572ffb, true)` for `IAny2EVMMessageReceiver`.
 
 ### Size limits
 
-| Part                                                                   |    Bytes |
-| ---------------------------------------------------------------------- | -------: |
-| Header                                                                 |    `183` |
-| Attestation (a version tag, a length, and nine 64 byte signatures)     |    `582` |
-| Left for `data`, which is the encoded `MultichainMessage`              | `31_235` |
-| ABI encoding of a `MultichainMessage` of one call, before its calldata |    `416` |
-| Most calldata a single call can carry, padded to 32 byte words         | `30_816` |
-| Total Message limit                                                    | `32_000` |
+| Part                                                                  |    Bytes |
+| --------------------------------------------------------------------- | -------: |
+| Header                                                                |    `183` |
+| Attestation (a version tag, a length, and nine 64 byte signatures)    |    `582` |
+| Left for `data`, which is the encoded multichain message              | `31_235` |
+| ABI encoding of a multichain message of one call, before its calldata |    `384` |
+| Most calldata a single call can carry, padded to 32 byte words        | `30_848` |
+| Total Message limit                                                   | `32_000` |
 
 For an oversized message `getFee` reverts with `MessageTooLarge`, which reverts the whole
 `sendMultichainActions` batch. Nothing is truncated.

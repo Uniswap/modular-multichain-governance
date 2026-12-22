@@ -33,7 +33,7 @@ Anyone can submit it by calling `wormholeCall(encodedMessage)` on the `ReceiverH
 
 **Receiving.** The `ReceiverHub` has no `wormholeCall` function. Its fallback passes the call to the
 decoder registered under the `wormholeCall` selector, `0x310e5baa`. The `WormholeDecoder` runs the
-checks below in order, then returns the payload, which is the encoded `MultichainMessage`,
+checks below in order, then returns the payload, which is the encoded multichain message,
 unchanged. The `ReceiverHub` decodes it and makes each call in order, and the whole transaction
 reverts with `CallFail` if one fails.
 
@@ -82,12 +82,12 @@ returns.
 on L1 for the send and on the target chain for the relay, where the relayer pays for these bytes
 around the payload:
 
-| Part                                                                                    | Bytes |
-| --------------------------------------------------------------------------------------- | ----: |
-| Header (a version, a guardian set index and a signature count)                          |   `6` |
-| Signatures (thirteen, 66 bytes each)                                                    | `858` |
-| Body before the payload                                                                 |  `51` |
-| ABI encoding of a `MultichainMessage` of one call, before its calldata                  | `416` |
+| Part                                                                  | Bytes |
+| --------------------------------------------------------------------- | ----: |
+| Header (a version, a guardian set index and a signature count)        |   `6` |
+| Signatures (thirteen, 66 bytes each)                                  | `858` |
+| Body before the payload                                               |  `51` |
+| ABI encoding of a multichain message of one call, before its calldata | `384` |
 
 ### Authentication
 
@@ -110,7 +110,7 @@ published on Ethereum. A published message names no target chain, and the same V
 verifies on every chain whose core has that guardian set. A published message has no receiver
 either, so the decoder of every `ReceiverHub` deployed for the same `SenderHub` accepts it.
 
-The payload is the `MultichainMessage`, bound to an EIP-155 chain ID and a `ReceiverHub`. The
+The payload is the multichain message, bound to an EIP-155 chain ID and a `ReceiverHub`. The
 `ReceiverHub` reverts with `NotToThisChain` or `NotToReceiverHub` on a message bound elsewhere.
 The encoder needs no setup per chain.
 

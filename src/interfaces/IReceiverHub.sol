@@ -49,7 +49,7 @@ interface IReceiverHub {
     /// @dev `decoder` is not indexed, since it is `decoders(selector)` when the hub dispatched
     ///      the message. The `caller` MAY NOT be a bridge.
     /// @param selector Calldata selector, which dispatches the `decoder`.
-    /// @param messageHash Hash of the encoded `MultichainMessage`, which the `SenderHub` logged
+    /// @param messageHash Hash of the encoded multichain message, which the `SenderHub` logged
     ///        when it sent the message.
     /// @param disposition What the hub did with the message.
     /// @param caller Caller, which may be a bridge contract or a relayer account.
@@ -75,7 +75,7 @@ interface IReceiverHub {
     /// @notice Returns whether the hub has consumed a message, i.e. by making its calls
     /// @dev The hub makes the calls of each message at most once, whichever bridges and decoders
     ///      deliver it.
-    /// @param messageHash Hash of the encoded `MultichainMessage`.
+    /// @param messageHash Hash of the encoded multichain message.
     /// @return True if the message is consumed.
     function consumed(bytes32 messageHash) external view returns (bool);
 

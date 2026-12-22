@@ -25,7 +25,7 @@ contract FxDecoder is IDecoder {
     /// @notice Decodes a message from Polygon's FxChild contract.
     /// @param caller Account that called the Receiver Hub. MUST be the FxChild.
     /// @param data Data encoded in `processMessageFromRoot` from FxChild.
-    /// @return Encoded `MultichainMessage`, as SenderHub sent it.
+    /// @return Encoded multichain message, as SenderHub sent it.
     /// @return Always true, so the Receiver Hub never logs a message from this decoder as
     ///         `Pending`.
     function decode(address caller, bytes calldata data) public view returns (bytes memory, bool) {

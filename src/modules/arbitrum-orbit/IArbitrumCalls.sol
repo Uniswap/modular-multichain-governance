@@ -10,6 +10,6 @@ interface IArbitrumCalls {
     ///      define this function to encapsulate the message such that the ReceiverHub can
     ///      dispatch the InboxDecoder based on the selector rather than the message (which has no
     ///      selector).
-    /// @param multichainMessage Encoded `MultichainMessage`.
+    /// @param multichainMessage Encoded multichain message.
     function arbitrumCall(bytes memory multichainMessage) external;
 }

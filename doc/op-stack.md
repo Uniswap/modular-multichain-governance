@@ -80,15 +80,15 @@ Before any message is sent, the `ReceiverHub` needs `setDecoder` for that select
 
 The limit is the portal's, on the data of the deposit, which is the whole `relayMessage` call.
 
-| Part                                                                   |     Bytes |
-| ---------------------------------------------------------------------- | --------: |
-| `relayMessage` selector and arguments, before `message`                |     `228` |
-| `crossDomainMessengerCall` selector, padded to a 32 byte word          |      `32` |
-| Offset and length of the `multichainMessage` argument                  |      `64` |
-| Left for the encoded `MultichainMessage`                               | `119_648` |
-| ABI encoding of a `MultichainMessage` of one call, before its calldata |     `416` |
-| Most calldata a single call can carry, padded to 32 byte words         | `119_232` |
-| Total deposit data limit                                               | `120_000` |
+| Part                                                                  |     Bytes |
+| --------------------------------------------------------------------- | --------: |
+| `relayMessage` selector and arguments, before `message`               |     `228` |
+| `crossDomainMessengerCall` selector, padded to a 32 byte word         |      `32` |
+| Offset and length of the `multichainMessage` argument                 |      `64` |
+| Left for the encoded multichain message                               | `119_648` |
+| ABI encoding of a multichain message of one call, before its calldata |     `384` |
+| Most calldata a single call can carry, padded to 32 byte words        | `119_264` |
+| Total deposit data limit                                              | `120_000` |
 
 Everything after the first `228` bytes is padded to 32 byte words, so the last `28` bytes under the
 limit cannot be used.
@@ -127,8 +127,8 @@ action does not use.
 
 | `minGasLimit` | L2 gas bought | L1 gas used by `sendMessage` |
 | ------------: | ------------: | ---------------------------: |
-|           `0` |     `318_416` |                    `389_811` |
-|   `1_000_000` |   `1_334_289` |                  `1_405_722` |
+|           `0` |     `317_904` |                    `388_726` |
+|   `1_000_000` |   `1_333_777` |                  `1_404_637` |
 
 The rows are for an action of one call with 2 bytes of calldata. The L1 figure is `sendMessage`
 called on Optimism's messenger directly, without the hubs.

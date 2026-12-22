@@ -44,7 +44,7 @@ contract CCIPEncoder is Owned(msg.sender), IEncoder {
     /// @param chainId Chain the message targets.
     /// @param receiverHub Receiver Hub on the remote chain.
     /// @param value Sum of the values of the calls in the message. MUST be zero.
-    /// @param multichainMessage Encoded `MultichainMessage` for the remote Receiver Hub.
+    /// @param multichainMessage Encoded multichain message for the remote Receiver Hub.
     /// @return Bridge call(s) for SenderHub to make.
     function encode(
         uint256 chainId,

@@ -7,7 +7,7 @@ import {IDecoder} from "src/interfaces/modules/IDecoder.sol";
 import {FxDecoder} from "src/modules/fx/FxDecoder.sol";
 import {Call} from "src/types/Call.sol";
 import {MultichainAction} from "src/types/MultichainAction.sol";
-import {MultichainMessage} from "src/types/MultichainMessage.sol";
+import {MultichainMessages} from "test/utils/MultichainMessages.sol";
 
 contract FxDecoderFuzzTest is Test {
     address internal senderHub = vm.addr(100);
@@ -40,14 +40,12 @@ contract FxDecoderFuzzTest is Test {
             calls[i] = Call({target: vm.addr(i + 1), value: i, data: abi.encode(i)});
         }
 
-        bytes memory multichainMessage = abi.encode(
-            MultichainMessage({
-                messageId: 0,
-                receiverHub: receiverHub,
-                deadline: block.timestamp,
-                action: MultichainAction({chainId: block.chainid, calls: calls})
-            })
-        );
+        bytes memory multichainMessage = MultichainMessages.encode({
+            messageId: 0,
+            receiverHub: receiverHub,
+            deadline: block.timestamp,
+            action: MultichainAction({chainId: block.chainid, calls: calls})
+        });
 
         bytes memory payload = abi.encodeCall(
             IFxMessageProcessor.processMessageFromRoot, (stateId, rootSender, multichainMessage)

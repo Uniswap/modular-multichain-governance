@@ -26,13 +26,6 @@ struct MultichainAction {
     Call[] calls;
 }
 
-struct MultichainMessage {
-    uint256 messageId;
-    address receiverHub;
-    uint256 deadline;
-    MultichainAction action;
-}
-
 interface IEncoder {
     function encode(
         uint256 chainId,
@@ -48,6 +41,19 @@ interface IDecoder {
         returns (bytes memory multichainMessage, bool ready);
 }
 ```
+
+Both interfaces carry the multichain message as the bytes the `SenderHub` encoded:
+
+```solidity
+abi.encode(messageId, receiverHub, deadline, action)
+```
+
+| Field         | Type               | Holds                                                                    |
+| ------------- | ------------------ | ------------------------------------------------------------------------ |
+| `messageId`   | `uint256`          | A number that is different for each message the `SenderHub` sends         |
+| `receiverHub` | `address`          | The `ReceiverHub` the message targets                                    |
+| `deadline`    | `uint256`          | The last timestamp at which the `ReceiverHub` makes the calls            |
+| `action`      | `MultichainAction` | The chain the message targets, and the calls for the `ReceiverHub` there |
 
 |           | `encode`                                           | `decode`                                         |
 | --------- | -------------------------------------------------- | ------------------------------------------------ |

@@ -29,7 +29,7 @@ contract WormholeEncoder is IEncoder {
     /// @dev The receiver hub argument is ignored since a published Wormhole message is not addressed
     ///      to anyone.
     /// @param value Sum of the values of the calls in the message. MUST be zero.
-    /// @param multichainMessage Encoded `MultichainMessage` for the remote Receiver Hub.
+    /// @param multichainMessage Encoded multichain message for the remote Receiver Hub.
     /// @return Bridge call(s) for SenderHub to make.
     function encode(uint256, address, uint256 value, bytes calldata multichainMessage)
         public

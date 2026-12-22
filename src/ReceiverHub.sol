@@ -5,7 +5,7 @@ import {Owned} from "lib/solmate/src/auth/Owned.sol";
 import {IReceiverHub} from "src/interfaces/IReceiverHub.sol";
 import {IDecoder} from "src/interfaces/modules/IDecoder.sol";
 import {Call} from "src/types/Call.sol";
-import {MultichainMessage} from "src/types/MultichainMessage.sol";
+import {MultichainAction} from "src/types/MultichainAction.sol";
 
 /// @title Receiver Hub.
 /// @notice Receives messages from arbitrary bridges, dispatches decoders, and forwards the decoded
@@ -54,12 +54,14 @@ contract ReceiverHub is Owned(msg.sender), IReceiverHub {
 
         (bytes memory multichainMessage, bool ready) =
             IDecoder(decoder).decode(msg.sender, msg.data);
-        MultichainMessage memory decoded = abi.decode(multichainMessage, (MultichainMessage));
+        // Skip the message ID, which is only needed to make the messageHash unique.
+        (, address receiverHub, uint256 deadline, MultichainAction memory action) =
+            abi.decode(multichainMessage, (uint256, address, uint256, MultichainAction));
 
         // Revert on a message bound to another chain or Receiver Hub, so that relaying one here
         // leaves no receipt.
-        require(decoded.action.chainId == block.chainid, NotToThisChain(decoded.action.chainId));
-        require(decoded.receiverHub == address(this), NotToReceiverHub(decoded.receiverHub));
+        require(action.chainId == block.chainid, NotToThisChain(action.chainId));
+        require(receiverHub == address(this), NotToReceiverHub(receiverHub));
 
         bytes32 messageHash = keccak256(multichainMessage);
         Disposition disposition;
@@ -68,7 +70,7 @@ contract ReceiverHub is Owned(msg.sender), IReceiverHub {
             // Succeed without making the calls again, so a delivery through another bridge closes
             // and any call value it carries reaches this hub.
             disposition = Disposition.AlreadyConsumed;
-        } else if (block.timestamp > decoded.deadline) {
+        } else if (block.timestamp > deadline) {
             // Succeed without making the calls once the message is past its deadline, so any call
             // value reaches this hub instead of staying in the bridge.
             disposition = Disposition.Expired;
@@ -85,7 +87,7 @@ contract ReceiverHub is Owned(msg.sender), IReceiverHub {
             // repeat them. A call that fails reverts this too, so the message can be retried.
             consumed[messageHash] = true;
 
-            Call[] memory calls = decoded.action.calls;
+            Call[] memory calls = action.calls;
 
             for (uint256 i; i < calls.length; i++) {
                 address target = calls[i].target;

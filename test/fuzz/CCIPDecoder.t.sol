@@ -12,7 +12,7 @@ import {
 import {EVMTokenAmount} from "src/modules/ccip/IRouterClient.sol";
 import {Call} from "src/types/Call.sol";
 import {MultichainAction} from "src/types/MultichainAction.sol";
-import {MultichainMessage} from "src/types/MultichainMessage.sol";
+import {MultichainMessages} from "test/utils/MultichainMessages.sol";
 
 contract CCIPDecoderFuzzTest is Test {
     address internal senderHub = vm.addr(100);
@@ -53,14 +53,12 @@ contract CCIPDecoderFuzzTest is Test {
                 calls[i] = Call({target: vm.addr(i + 1), value: i, data: abi.encode(i)});
             }
 
-            multichainMessage = abi.encode(
-                MultichainMessage({
-                    messageId: 0,
-                    receiverHub: receiverHub,
-                    deadline: block.timestamp,
-                    action: MultichainAction({chainId: block.chainid, calls: calls})
-                })
-            );
+            multichainMessage = MultichainMessages.encode({
+                messageId: 0,
+                receiverHub: receiverHub,
+                deadline: block.timestamp,
+                action: MultichainAction({chainId: block.chainid, calls: calls})
+            });
         }
 
         bytes memory payload = abi.encodeCall(

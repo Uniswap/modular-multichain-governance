@@ -32,15 +32,15 @@ messages expire before the bridges deliver them. The maximum keeps
 
 1. Looks up the encoder for `action.chainId`, and reverts with `EncoderNotSet` if there is none.
 2. Looks up `receiverHubs[chainId]`, and reverts with `ReceiverHubNotSet` if there is none.
-3. Encodes the action once as a `MultichainMessage` that adds a `messageId`,
-   `receiverHubs[chainId]` and a `deadline` of `block.timestamp + messageTimeout` to it, and sums
-   the values of its calls.
+3. Encodes the action once as a [multichain message](./modules.md#interface), which adds a
+   `messageId`, `receiverHubs[chainId]` and a `deadline` of `block.timestamp + messageTimeout` to
+   it, and sums the values of its calls.
 4. Calls `encoder.encode(chainId, receiverHubs[chainId], value, multichainMessage)`, which returns a
    list of `Call`s (`target`, `value`, `data`) addressed to the bridge. Encoders carry the message
    without reading the calls.
 5. Makes each call with its value, and reverts with `CallFail(bridge, revertData)` if one fails.
 6. Emits `MultichainMessageSent(chainId, bridge, messageHash, encoder)` for each call made, where
-   `messageHash` is `keccak256` of the encoded `MultichainMessage`.
+   `messageHash` is `keccak256` of the encoded multichain message.
 
 The hub makes the bridge calls itself instead of leaving them to the encoder, so the sender every
 bridge records is the `SenderHub`. That is the address the decoders on the remote chains check.

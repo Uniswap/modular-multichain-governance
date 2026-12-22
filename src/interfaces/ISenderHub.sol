@@ -37,7 +37,7 @@ interface ISenderHub {
     ///      of one message share it.
     /// @param chainId Chain the message targets.
     /// @param bridge Bridge called (returned by `encoder`).
-    /// @param messageHash Hash of the encoded `MultichainMessage`, which the `ReceiverHub` logs
+    /// @param messageHash Hash of the encoded multichain message, which the `ReceiverHub` logs
     ///        when it receives the message.
     /// @param encoder Encoder module.
     event MultichainMessageSent(

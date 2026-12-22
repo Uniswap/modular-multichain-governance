@@ -6,9 +6,9 @@ import {SenderHub} from "src/SenderHub.sol";
 import {ISenderHub} from "src/interfaces/ISenderHub.sol";
 import {Call} from "src/types/Call.sol";
 import {MultichainAction} from "src/types/MultichainAction.sol";
-import {MultichainMessage} from "src/types/MultichainMessage.sol";
 import {MockEncoder} from "test/mocks/MockEncoder.sol";
 import {MockTarget} from "test/mocks/MockTarget.sol";
+import {MultichainMessages} from "test/utils/MultichainMessages.sol";
 
 contract SenderHubFuzzTest is Test {
     using stdStorage for StdStorage;
@@ -294,10 +294,9 @@ contract SenderHubFuzzTest is Test {
         vm.prank(admin);
         senderHub.sendMultichainActions(actions);
 
-        MultichainMessage memory decoded =
-            abi.decode(encoder.lastMultichainMessage(), (MultichainMessage));
+        (,, uint256 deadline,) = MultichainMessages.decode(encoder.lastMultichainMessage());
 
-        assertEq(decoded.deadline, timestamp + messageTimeout);
+        assertEq(deadline, timestamp + messageTimeout);
     }
 
     function testFuzzSendMultichainActionsEncodesMessage(
@@ -333,14 +332,12 @@ contract SenderHubFuzzTest is Test {
         assertEq(encoder.lastReceiverHub(), fixedReceiverHub);
         assertEq(
             encoder.lastMultichainMessage(),
-            abi.encode(
-                MultichainMessage({
-                    messageId: 0,
-                    receiverHub: senderHub.receiverHubs(actions[0].chainId),
-                    deadline: block.timestamp + MESSAGE_TIMEOUT,
-                    action: MultichainAction({chainId: actions[0].chainId, calls: actions[0].calls})
-                })
-            )
+            MultichainMessages.encode({
+                messageId: 0,
+                receiverHub: senderHub.receiverHubs(actions[0].chainId),
+                deadline: block.timestamp + MESSAGE_TIMEOUT,
+                action: MultichainAction({chainId: actions[0].chainId, calls: actions[0].calls})
+            })
         );
     }
 
@@ -386,16 +383,12 @@ contract SenderHubFuzzTest is Test {
             chainId,
             address(bridge),
             keccak256(
-                abi.encode(
-                    MultichainMessage({
-                        messageId: messageId,
-                        receiverHub: senderHub.receiverHubs(actions[0].chainId),
-                        deadline: block.timestamp + MESSAGE_TIMEOUT,
-                        action: MultichainAction({
-                            chainId: actions[0].chainId, calls: actions[0].calls
-                        })
-                    })
-                )
+                MultichainMessages.encode({
+                    messageId: messageId,
+                    receiverHub: senderHub.receiverHubs(actions[0].chainId),
+                    deadline: block.timestamp + MESSAGE_TIMEOUT,
+                    action: MultichainAction({chainId: actions[0].chainId, calls: actions[0].calls})
+                })
             ),
             address(encoder)
         );

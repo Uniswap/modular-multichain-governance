@@ -31,7 +31,7 @@ contract FxEncoder is IEncoder {
     /// @dev An FxRoot reaches one chain, so the chain Id is ignored.
     /// @param receiverHub Receiver Hub on the remote chain.
     /// @param value Sum of the values of the calls in the message. MUST be zero.
-    /// @param multichainMessage Encoded `MultichainMessage` to send to Polygon.
+    /// @param multichainMessage Encoded multichain message to send to Polygon.
     /// @return Bridge call(s) for SenderHub to make.
     function encode(uint256, address receiverHub, uint256 value, bytes calldata multichainMessage)
         public

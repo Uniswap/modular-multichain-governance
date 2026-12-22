@@ -57,7 +57,7 @@ contract L1CrossDomainMessengerEncoder is Owned(msg.sender), IEncoder {
     /// @param chainId OP Stack chain the message targets.
     /// @param receiverHub Receiver Hub on the remote chain.
     /// @param value Sum of the values of the calls in the message.
-    /// @param multichainMessage Encoded `MultichainMessage` to send to the OP Stack chain.
+    /// @param multichainMessage Encoded multichain message to send to the OP Stack chain.
     /// @return Bridge call(s) for SenderHub to make.
     function encode(
         uint256 chainId,

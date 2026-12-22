@@ -77,15 +77,15 @@ Before any message is sent, the `ReceiverHub` needs `setDecoder(0x33e52535, deco
 
 ### Size limits
 
-| Part                                                                   |     Bytes |
-| ---------------------------------------------------------------------- | --------: |
-| Ticket header (nine 32 byte words)                                     |     `288` |
-| Left for `data`                                                        | `117_676` |
-| The `arbitrumCall` selector                                            |       `4` |
-| Offset and length of the `multichainMessage` argument                  |      `64` |
-| ABI encoding of a `MultichainMessage` of one call, before its calldata |     `416` |
-| Most calldata a single call can carry, padded to 32 byte words         | `117_184` |
-| Total message limit (`Inbox.maxDataSize`)                              | `117_964` |
+| Part                                                                  |     Bytes |
+| --------------------------------------------------------------------- | --------: |
+| Ticket header (nine 32 byte words)                                    |     `288` |
+| Left for `data`                                                       | `117_676` |
+| The `arbitrumCall` selector                                           |       `4` |
+| Offset and length of the `multichainMessage` argument                 |      `64` |
+| ABI encoding of a multichain message of one call, before its calldata |     `384` |
+| Most calldata a single call can carry, padded to 32 byte words        | `117_216` |
+| Total message limit (`Inbox.maxDataSize`)                             | `117_964` |
 
 For an oversized message the `Inbox` reverts with `DataTooLarge`, which reverts the whole
 `sendMultichainActions` batch. Nothing is truncated.

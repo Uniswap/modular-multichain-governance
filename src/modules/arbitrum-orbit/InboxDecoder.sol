@@ -24,7 +24,7 @@ contract InboxDecoder is IDecoder {
     /// @notice Decodes a message forwarded from an Arbitrum Orbit Inbox.
     /// @param caller Account that called the Receiver Hub. MUST be aliased Sender Hub.
     /// @param data Encoded `arbitrumCall` function.
-    /// @return Encoded `MultichainMessage`, as SenderHub sent it.
+    /// @return Encoded multichain message, as SenderHub sent it.
     /// @return Always true, so the Receiver Hub never logs a message from this decoder as
     ///         `Pending`.
     function decode(address caller, bytes calldata data) public view returns (bytes memory, bool) {

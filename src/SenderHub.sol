@@ -6,7 +6,6 @@ import {ISenderHub} from "src/interfaces/ISenderHub.sol";
 import {IEncoder} from "src/interfaces/modules/IEncoder.sol";
 import {Call} from "src/types/Call.sol";
 import {MultichainAction} from "src/types/MultichainAction.sol";
-import {MultichainMessage} from "src/types/MultichainMessage.sol";
 
 /// @title Sender Hub.
 /// @notice Receives an array of MultichainAction's from governance, dispatches encoders, and sends
@@ -87,13 +86,9 @@ contract SenderHub is Owned(msg.sender), ISenderHub {
                     value += calls[j].value;
                 }
 
+                // Receiver Hubs decode this layout, see `IDecoder`.
                 bytes memory multichainMessage = abi.encode(
-                    MultichainMessage({
-                        messageId: nextMessageId++,
-                        receiverHub: receiverHub,
-                        deadline: block.timestamp + messageTimeout,
-                        action: actions[i]
-                    })
+                    nextMessageId++, receiverHub, block.timestamp + messageTimeout, actions[i]
                 );
                 messageHash = keccak256(multichainMessage);
 

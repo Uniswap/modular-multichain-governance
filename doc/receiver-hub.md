@@ -1,7 +1,7 @@
 # Receiver Hub
 
 The `ReceiverHub` is the single entry point on each target chain. It takes whatever a bridge or
-relayer delivers, has a `Decoder` module turn it back into the `MultichainMessage` the `SenderHub`
+relayer delivers, has a `Decoder` module turn it back into the multichain message the `SenderHub`
 sent, and makes the message's calls as the owner of the Uniswap protocol on that chain. It knows
 nothing about any particular bridge. That knowledge is in the `Decoder` modules.
 
@@ -39,7 +39,7 @@ and open to any caller. For each message it:
 1. Looks up the decoder for `msg.sig`, and reverts with `NoDecoderForSelector(selector)` if there is
    none.
 2. Calls `decoder.decode(msg.sender, msg.data)`, which checks the message and returns the
-   encoded `MultichainMessage`, whose `action` holds the `chainId` and the `calls`, a list of
+   encoded multichain message, whose `action` holds the `chainId` and the `calls`, a list of
    `Call`s (`target`, `value`, `data`), and `ready`, whether the hub should make the calls now.
 3. Reverts with `NotToThisChain(chainId)` unless the action's `chainId` is `block.chainid`, then
    with `NotToReceiverHub(receiverHub)` unless the message's `receiverHub` is this hub.
@@ -47,7 +47,7 @@ and open to any caller. For each message it:
    fails. It skips this step if it has already made the message's calls, if `block.timestamp` is
    past the message's `deadline`, or if `ready` is false.
 5. Emits `MultichainMessageReceived(selector, messageHash, disposition, caller, decoder)` once,
-   where `messageHash` is `keccak256` of the encoded `MultichainMessage` and `disposition` says
+   where `messageHash` is `keccak256` of the encoded multichain message and `disposition` says
    whether the hub made the calls. See [Reverts and dispositions](#reverts-and-dispositions).
 
 The hub dispatches on the selector and not on the caller, because some bridges let anyone relay a

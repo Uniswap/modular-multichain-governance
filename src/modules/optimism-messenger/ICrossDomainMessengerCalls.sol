@@ -10,6 +10,6 @@ interface ICrossDomainMessengerCalls {
     ///      L1CrossDomainMessenger call directly. We define this function to encapsulate the
     ///      message such that the ReceiverHub can dispatch the L1CrossDomainMessengerDecoder based
     ///      on the selector rather than the message (which has no selector).
-    /// @param multichainMessage Encoded `MultichainMessage`.
+    /// @param multichainMessage Encoded multichain message.
     function crossDomainMessengerCall(bytes memory multichainMessage) external;
 }

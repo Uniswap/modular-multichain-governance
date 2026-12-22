@@ -69,13 +69,13 @@ intrinsic selector and the module defines no `fxCall()` wrapper.
 
 ### Size limits
 
-| Part                                                                   |    Bytes |
-| ---------------------------------------------------------------------- | -------: |
-| Header (the `FxRoot`'s caller, the target, an offset, a length)        |    `128` |
-| ABI encoding of a `MultichainMessage` of one call, before its calldata |    `416` |
-| Most calldata a single call can carry, padded to 32 byte words         | `29_440` |
-| Largest state sync the encoder sends, sizes being whole words          | `29_984` |
-| State sync limit                                                       | `30_000` |
+| Part                                                                  |    Bytes |
+| --------------------------------------------------------------------- | -------: |
+| Header (the `FxRoot`'s caller, the target, an offset, a length)       |    `128` |
+| ABI encoding of a multichain message of one call, before its calldata |    `384` |
+| Most calldata a single call can carry, padded to 32 byte words        | `29_472` |
+| Largest state sync the encoder sends, sizes being whole words         | `29_984` |
+| State sync limit                                                      | `30_000` |
 
 Neither the `FxRoot` nor the `StateSender` checks the size of a message. Polygon's validators do:
 a state sync over `30_000` bytes is committed with empty data, which the `FxChild` cannot decode.
@@ -115,17 +115,17 @@ and the `StateReceiver` decides its gas. It reads the amount from an oracle Poly
 same for every receiver, and caps it at `5_000_000`. At the pinned block the oracle reports
 `160_000`. Neither the `FxRoot` nor the encoder has a say in it.
 
-The `FxChild`, the `ReceiverHub` and the decoder spend about `54_800` of that on an action of one
+The `FxChild`, the `ReceiverHub` and the decoder spend about `54_000` of that on an action of one
 small call. The `FxChild` also logs every message in full before it calls the `ReceiverHub`, so the
 share grows with the size of the action. The table gives the gas `onStateReceive` uses in the
 tests' traces, in the replay where the first attempt fails.
 
 | Action in the fork tests                                     | Gas it needs | First attempt   |
 | ------------------------------------------------------------ | -----------: | --------------- |
-| `PoolManager.setProtocolFeeController`                       |     `63_975` | Succeeds        |
-| One call that uses `96_092` gas                              |    `150_932` | Succeeds        |
-| Three calls that use `148_876` gas between them              |    `213_761` | Runs out of gas |
-| One call to an empty account with `29_440` bytes of calldata |    `518_439` | Runs out of gas |
+| `PoolManager.setProtocolFeeController`                       |     `63_103` | Succeeds        |
+| One call that uses `96_092` gas                              |    `150_060` | Succeeds        |
+| Three calls that use `148_876` gas between them              |    `212_888` | Runs out of gas |
+| One call to an empty account with `29_472` bytes of calldata |    `518_000` | Runs out of gas |
 
 > Note: An action that needs more than `160_000` gas is accepted on L1 and fails on Polygon with
 > none of its calls made. It executes only when someone [replays](#retries) it. Size an action with

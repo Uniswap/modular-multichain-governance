@@ -73,7 +73,7 @@ contract InboxEncoder is Owned(msg.sender), IEncoder {
     /// @param chainId Arbitrum Orbit chain the message targets.
     /// @param receiverHub Receiver Hub on the remote chain.
     /// @param value Sum of the values of the calls in the message.
-    /// @param multichainMessage Encoded `MultichainMessage` to send to the Arbitrum Orbit chain.
+    /// @param multichainMessage Encoded multichain message to send to the Arbitrum Orbit chain.
     /// @return Bridge call(s) for SenderHub to make.
     function encode(
         uint256 chainId,

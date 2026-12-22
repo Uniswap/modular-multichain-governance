@@ -7,7 +7,7 @@ import {IArbitrumCalls} from "src/modules/arbitrum-orbit/IArbitrumCalls.sol";
 import {InboxDecoder} from "src/modules/arbitrum-orbit/InboxDecoder.sol";
 import {Call} from "src/types/Call.sol";
 import {MultichainAction} from "src/types/MultichainAction.sol";
-import {MultichainMessage} from "src/types/MultichainMessage.sol";
+import {MultichainMessages} from "test/utils/MultichainMessages.sol";
 
 contract InboxDecoderTest is Test {
     InboxDecoder internal decoder;
@@ -46,14 +46,12 @@ contract InboxDecoderTest is Test {
     function testDecode() public {
         Call[] memory calls = new Call[](1);
         calls[0] = Call({target: callTargetA, value: FIRST_VALUE, data: CALL_DATA});
-        bytes memory multichainMessage = abi.encode(
-            MultichainMessage({
-                messageId: 0,
-                receiverHub: receiverHub,
-                deadline: block.timestamp,
-                action: MultichainAction({chainId: block.chainid, calls: calls})
-            })
-        );
+        bytes memory multichainMessage = MultichainMessages.encode({
+            messageId: 0,
+            receiverHub: receiverHub,
+            deadline: block.timestamp,
+            action: MultichainAction({chainId: block.chainid, calls: calls})
+        });
 
         vm.prank(receiverHub);
         (bytes memory decoded, bool ready) = decoder.decode(
@@ -86,14 +84,12 @@ contract InboxDecoderTest is Test {
     }
 
     function testDecodeCallerNotReceiverHub() public {
-        bytes memory multichainMessage = abi.encode(
-            MultichainMessage({
-                messageId: 0,
-                receiverHub: receiverHub,
-                deadline: block.timestamp,
-                action: MultichainAction({chainId: block.chainid, calls: new Call[](0)})
-            })
-        );
+        bytes memory multichainMessage = MultichainMessages.encode({
+            messageId: 0,
+            receiverHub: receiverHub,
+            deadline: block.timestamp,
+            action: MultichainAction({chainId: block.chainid, calls: new Call[](0)})
+        });
 
         vm.prank(bob);
         vm.expectRevert(IDecoder.CallerNotReceiverHub.selector);
@@ -103,14 +99,12 @@ contract InboxDecoderTest is Test {
     }
 
     function testDecodeNotFromSenderHub() public {
-        bytes memory multichainMessage = abi.encode(
-            MultichainMessage({
-                messageId: 0,
-                receiverHub: receiverHub,
-                deadline: block.timestamp,
-                action: MultichainAction({chainId: block.chainid, calls: new Call[](0)})
-            })
-        );
+        bytes memory multichainMessage = MultichainMessages.encode({
+            messageId: 0,
+            receiverHub: receiverHub,
+            deadline: block.timestamp,
+            action: MultichainAction({chainId: block.chainid, calls: new Call[](0)})
+        });
 
         vm.prank(receiverHub);
         vm.expectRevert(IDecoder.NotFromSenderHub.selector);
@@ -118,14 +112,12 @@ contract InboxDecoderTest is Test {
     }
 
     function testDecodeUnaliasedSenderHub() public {
-        bytes memory multichainMessage = abi.encode(
-            MultichainMessage({
-                messageId: 0,
-                receiverHub: receiverHub,
-                deadline: block.timestamp,
-                action: MultichainAction({chainId: block.chainid, calls: new Call[](0)})
-            })
-        );
+        bytes memory multichainMessage = MultichainMessages.encode({
+            messageId: 0,
+            receiverHub: receiverHub,
+            deadline: block.timestamp,
+            action: MultichainAction({chainId: block.chainid, calls: new Call[](0)})
+        });
 
         vm.prank(receiverHub);
         vm.expectRevert(IDecoder.NotFromSenderHub.selector);
@@ -153,14 +145,12 @@ contract InboxDecoderTest is Test {
     }
 
     function testDecodeInvalidSelector() public {
-        bytes memory multichainMessage = abi.encode(
-            MultichainMessage({
-                messageId: 0,
-                receiverHub: receiverHub,
-                deadline: block.timestamp,
-                action: MultichainAction({chainId: block.chainid, calls: new Call[](0)})
-            })
-        );
+        bytes memory multichainMessage = MultichainMessages.encode({
+            messageId: 0,
+            receiverHub: receiverHub,
+            deadline: block.timestamp,
+            action: MultichainAction({chainId: block.chainid, calls: new Call[](0)})
+        });
 
         vm.prank(receiverHub);
         vm.expectRevert(IDecoder.InvalidSelector.selector);
@@ -199,14 +189,12 @@ contract InboxDecoderTest is Test {
 
         Call[] memory calls = new Call[](1);
         calls[0] = Call({target: callTargetA, value: 0, data: CALL_DATA});
-        bytes memory multichainMessage = abi.encode(
-            MultichainMessage({
-                messageId: 0,
-                receiverHub: receiverHub,
-                deadline: block.timestamp,
-                action: MultichainAction({chainId: block.chainid, calls: calls})
-            })
-        );
+        bytes memory multichainMessage = MultichainMessages.encode({
+            messageId: 0,
+            receiverHub: receiverHub,
+            deadline: block.timestamp,
+            action: MultichainAction({chainId: block.chainid, calls: calls})
+        });
 
         vm.prank(receiverHub);
         (bytes memory decoded, bool ready) = wrapping.decode(

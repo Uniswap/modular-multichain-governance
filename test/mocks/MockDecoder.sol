@@ -4,7 +4,7 @@ pragma solidity ^0.8.37;
 import {IDecoder} from "src/interfaces/modules/IDecoder.sol";
 import {Call} from "src/types/Call.sol";
 import {MultichainAction} from "src/types/MultichainAction.sol";
-import {MultichainMessage} from "src/types/MultichainMessage.sol";
+import {MultichainMessages} from "test/utils/MultichainMessages.sol";
 
 contract MockDecoder is IDecoder {
     bytes internal _returnMultichainMessage;
@@ -36,7 +36,7 @@ contract MockDecoder is IDecoder {
         _returnsCalls = false;
     }
 
-    /// @notice Returns a `MultichainMessage` carrying `calls` from every later `decode`, bound to
+    /// @notice Returns a multichain message carrying `calls` from every later `decode`, bound to
     ///         this chain and to the caller of `decode`.
     function setReturnCalls(Call[] memory calls) external {
         _returnCalls = abi.encode(calls);
@@ -63,16 +63,14 @@ contract MockDecoder is IDecoder {
 
         if (!_returnsCalls) return (_returnMultichainMessage, _ready);
 
-        bytes memory multichainMessage = abi.encode(
-            MultichainMessage({
-                messageId: 0,
-                receiverHub: msg.sender,
-                deadline: type(uint256).max,
-                action: MultichainAction({
-                    chainId: block.chainid, calls: abi.decode(_returnCalls, (Call[]))
-                })
+        bytes memory multichainMessage = MultichainMessages.encode({
+            messageId: 0,
+            receiverHub: msg.sender,
+            deadline: type(uint256).max,
+            action: MultichainAction({
+                chainId: block.chainid, calls: abi.decode(_returnCalls, (Call[]))
             })
-        );
+        });
 
         return (multichainMessage, _ready);
     }
