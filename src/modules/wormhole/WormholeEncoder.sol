@@ -9,8 +9,8 @@ import {Call} from "src/types/Call.sol";
 /// @notice Encodes messages for the Wormhole bridge.
 /// @dev A published Wormhole message is not addressed to any chain. The message itself is bound
 ///      to a chain and a Receiver Hub, which the remote Receiver Hub checks.
-/// @dev Replay protection lives entirely in the Decoder, which consumes the hash of each Verifiable
-///      Message, so this contract holds no state.
+/// @dev Replay protection lives entirely in the Receiver Hub, which consumes the hash of each
+///      message, so this contract holds no state.
 contract WormholeEncoder is IEncoder {
     /// @notice Wormhole-defined "Consistency Level".
     /// @dev We set to `1`, which means "Finalized on Ethereum".

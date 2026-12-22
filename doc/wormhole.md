@@ -33,9 +33,9 @@ Anyone can submit it by calling `wormholeCall(encodedMessage)` on the `ReceiverH
 
 **Receiving.** The `ReceiverHub` has no `wormholeCall` function. Its fallback passes the call to the
 decoder registered under the `wormholeCall` selector, `0x310e5baa`. The `WormholeDecoder` runs the
-checks below in order, marks the message's hash as consumed, then returns the payload, which is the
-encoded `MultichainMessage`, unchanged. The `ReceiverHub` decodes it and makes each call in order,
-and the whole transaction reverts with `CallFail` if one fails.
+checks below in order, then returns the payload, which is the encoded `MultichainMessage`,
+unchanged. The `ReceiverHub` decodes it and makes each call in order, and the whole transaction
+reverts with `CallFail` if one fails.
 
 | Check                                     | Error                                 |
 | ----------------------------------------- | ------------------------------------- |
@@ -44,7 +44,6 @@ and the whole transaction reverts with `CallFail` if one fails.
 | The core verifies the Verifiable Message  | `ParseVerifyVM`                       |
 | `vm.emitterAddress` is the `SenderHub`    | `NotFromSenderHub`                    |
 | `vm.emitterChainId` is Ethereum's         | `NotFromEthereum`                     |
-| `vm.hash` has not been consumed           | `AlreadyConsumed`                     |
 
 ## Bridge Abstraction
 
@@ -60,9 +59,9 @@ about it. The sections below add only what the table cannot hold.
 | Fees               | `messageFee` in Ether, paid on L1 send    | Encoder reads it and sets it as the call value     |
 | Value              | Not carried                               | Encoder reverts with `InvalidCallValue`            |
 | Sequencing         | Sequence per emitter, not enforced        | Not enforced                                       |
-| Replay Protection  | None                                      | Decoder consumes each message hash                 |
+| Replay Protection  | None                                      | `ReceiverHub` consumes each message                |
 | Expiry             | Never                                     | `ReceiverHub` skips the calls after the deadline   |
-| Retries            | None, a failed relay reverts              | Relay again, the hash is consumed only on success  |
+| Retries            | None, a failed relay reverts              | Relay again, the calls run at most once            |
 
 ### Encoding Mechanism
 
@@ -74,7 +73,8 @@ Before any message is relayed, the `ReceiverHub` needs `setDecoder(0x310e5baa, d
 then a relay reverts with `NoDecoderForSelector`, and the message can be relayed once it is set.
 
 The decoder does not parse the Verifiable Message. It passes the bytes to the core's
-`parseAndVerifyVM` and reads the emitter, timestamp, payload and hash from what the core returns.
+`parseAndVerifyVM` and reads the emitter, the emitter chain and the payload from what the core
+returns.
 
 ### Size limits
 
@@ -111,8 +111,8 @@ verifies on every chain whose core has that guardian set. A published message ha
 either, so the decoder of every `ReceiverHub` deployed for the same `SenderHub` accepts it.
 
 The payload is the `MultichainMessage`, bound to an EIP-155 chain ID and a `ReceiverHub`. The
-`ReceiverHub` reverts with `NotToThisChain` or `NotToReceiverHub` on a message bound elsewhere,
-which also undoes the decoder's record of its hash there. The encoder needs no setup per chain.
+`ReceiverHub` reverts with `NotToThisChain` or `NotToReceiverHub` on a message bound elsewhere.
+The encoder needs no setup per chain.
 
 ### Fees
 
@@ -136,34 +136,31 @@ calls of an action.
   message, so two actions for the same chain may execute in either order. Calls that depend on
   each other belong in one action, where they run in order and atomically.
 - **Replay.** The core keeps no record of what it verified, so a Verifiable Message stays valid
-  after it is used. The decoder records `vm.hash` in its `consumed` mapping and reverts with
-  `AlreadyConsumed` the second time. The hash covers the sequence number, so two identical actions
-  in one batch both execute. It does not cover the signatures, so the same message signed by
-  other guardians is still a replay.
-
-> Note: The `consumed` mapping lives in the decoder, and a new `WormholeDecoder` starts with it
-> empty. After a replacement is registered on the `ReceiverHub`, anyone can relay an earlier message
-> again, but the `ReceiverHub` does not repeat its calls. See
-> [Consumption](./receiver-hub.md#consumption).
+  after it is used, and the decoder accepts it as long as the core verifies it. The `ReceiverHub`
+  makes a message's calls at most once, so another relay succeeds, makes no calls and logs
+  `AlreadyConsumed`. The same message signed by other guardians is still the same message. Two
+  identical actions in one batch are two messages with different message IDs, and both execute. See
+  [Consumption](./receiver-hub.md#consumption).
 
 ### Expiry
 
 The decoder sets no expiry. The `ReceiverHub` makes none of the calls of a message past its
 `deadline`, which the `SenderHub` sets from the timestamp of the L1 block that sent it, and the
 relay succeeds. The guardians sign the payload, which holds the deadline, so signing again does not
-renew it. The decoder marks the message's hash as consumed, so it cannot be relayed again. An
-expired action has to be sent again from L1.
+renew it. Relaying an expired message again also succeeds without the calls. It logs `Expired` each
+time, unless the message was consumed before its `deadline`, in which case it logs
+`AlreadyConsumed`. An expired action has to be sent again from L1.
 
 A rotation of the guardian set can void a Verifiable Message before its `deadline`. The core
 accepts the replaced set's signatures for another `86_400` seconds after the rotation, then rejects
 them with `ParseVerifyVM("guardian set has expired")`. That comes before the `deadline` only if more
 than `86_400` seconds remain until the `deadline` at the rotation. The message itself is not void.
-Once the new set signs it, it has the same hash, and the `ReceiverHub` makes its calls if it is
+Once the new set signs it, the `ReceiverHub` makes its calls if it is not yet consumed and is
 relayed at or before the same `deadline`.
 
 ### Retries
 
-A failed relay is a reverted transaction. The hash is not consumed, nothing on the target chain
+A failed relay is a reverted transaction. The message is not consumed, nothing on the target chain
 records the failure, and anyone can retry by calling `wormholeCall` again.
 
 | Cause                                         | Retry                                          |
@@ -189,8 +186,8 @@ records the failure, and anyone can retry by calling `wormholeCall` again.
 - A call carries value (`InvalidCallValue`).
 - The `SenderHub` has too little Ether for the `messageFee` (`CallFail`).
 
-**Receiving.** Each of these reverts the relay. A message whose hash is not yet consumed stays open
-to [retry](#retries), unless the item says otherwise.
+**Receiving.** Each of these reverts the relay. The message stays open to
+[retry](#retries), unless the item says otherwise.
 
 - The `ReceiverHub` has no decoder for `wormholeCall` (`NoDecoderForSelector`).
 - A call in the action reverts (`CallFail`).
@@ -202,6 +199,4 @@ to [retry](#retries), unless the item says otherwise.
 - The message is for another chain (`NotToThisChain`) or another `ReceiverHub`
   (`NotToReceiverHub`). It can only be executed by the `ReceiverHub` it is bound to, on the chain
   it is bound to.
-- The message was already relayed (`AlreadyConsumed`). Its hash stays consumed, so no retry can
-  succeed.
 - No one relays the message. Nothing is executed, and after its `deadline` nothing can be.

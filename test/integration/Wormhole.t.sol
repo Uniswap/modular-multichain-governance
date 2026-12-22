@@ -226,7 +226,7 @@ abstract contract WormholeIntegrationTest is Test {
         assertEq(parsed.timestamp, messages[0].timestamp);
         assertEq(parsed.guardianSetIndex, guardianSetIndex);
         assertEq(parsed.signatures.length, QUORUM);
-        assertFalse(decoder.consumed(hash));
+        assertFalse(receiverHub.consumed(keccak256(messages[0].payload)));
 
         vm.expectCall(address(target), 0, CALL_DATA, 1);
 
@@ -246,7 +246,7 @@ abstract contract WormholeIntegrationTest is Test {
 
         assertTrue(success);
         assertEq(returnData.length, 0);
-        assertTrue(decoder.consumed(hash));
+        assertTrue(receiverHub.consumed(keccak256(messages[0].payload)));
         assertEq(target.callCount(), 1);
         assertEq(target.lastData(), CALL_DATA);
         assertEq(target.lastValue(), 0);
@@ -497,8 +497,7 @@ abstract contract WormholeIntegrationTest is Test {
 
         bytes memory encodedVM = WormholeRelayer.sign(messages[0], L2_WORMHOLE);
 
-        (bool success, bytes memory returnData) =
-            WormholeRelayer.relay(address(receiverHub), encodedVM);
+        (bool success,) = WormholeRelayer.relay(address(receiverHub), encodedVM);
 
         assertTrue(success);
         assertEq(target.callCount(), 1);
@@ -508,13 +507,23 @@ abstract contract WormholeIntegrationTest is Test {
 
         assertTrue(valid);
 
-        (success, returnData) = WormholeRelayer.relay(address(receiverHub), encodedVM);
+        // The Receiver Hub does not make the calls again.
+        vm.expectEmit(address(receiverHub));
+        emit IReceiverHub.MultichainMessageReceived(
+            IWormholeCalls.wormholeCall.selector,
+            keccak256(messages[0].payload),
+            IReceiverHub.Disposition.AlreadyConsumed,
+            address(this),
+            address(decoder)
+        );
 
-        assertFalse(success);
-        assertEq(returnData, abi.encodeWithSelector(WormholeError.AlreadyConsumed.selector));
+        (success,) = WormholeRelayer.relay(address(receiverHub), encodedVM);
+
+        assertTrue(success);
+        assertEq(target.callCount(), 1);
 
         // Any quorum of the guardians makes for a valid Verifiable Message, here the last
-        // thirteen rather than the first. Its bytes differ, the hash of what they signed does not.
+        // thirteen rather than the first. Its bytes differ, the message they signed does not.
         bytes memory resignedVM =
             WormholeRelayer.sign(messages[0], guardianSetIndex, GUARDIANS - QUORUM, QUORUM);
 
@@ -524,10 +533,18 @@ abstract contract WormholeIntegrationTest is Test {
 
         assertTrue(valid);
 
-        (success, returnData) = WormholeRelayer.relay(address(receiverHub), resignedVM);
+        vm.expectEmit(address(receiverHub));
+        emit IReceiverHub.MultichainMessageReceived(
+            IWormholeCalls.wormholeCall.selector,
+            keccak256(messages[0].payload),
+            IReceiverHub.Disposition.AlreadyConsumed,
+            address(this),
+            address(decoder)
+        );
 
-        assertFalse(success);
-        assertEq(returnData, abi.encodeWithSelector(WormholeError.AlreadyConsumed.selector));
+        (success,) = WormholeRelayer.relay(address(receiverHub), resignedVM);
+
+        assertTrue(success);
         assertEq(target.callCount(), 1);
     }
 
@@ -670,7 +687,6 @@ abstract contract WormholeIntegrationTest is Test {
         vm.selectFork(l2Fork);
 
         bytes memory encodedVM = WormholeRelayer.sign(messages[0], L2_WORMHOLE);
-        bytes32 hash = WormholeRelayer.hash(messages[0]);
 
         (bool success, bytes memory returnData) =
             WormholeRelayer.relay(address(receiverHub), encodedVM);
@@ -685,7 +701,7 @@ abstract contract WormholeIntegrationTest is Test {
                 abi.encodeWithSelector(MockTarget.MockTargetRevert.selector, 0)
             )
         );
-        assertFalse(decoder.consumed(hash));
+        assertFalse(receiverHub.consumed(keccak256(messages[0].payload)));
         assertEq(target.callCount(), 0);
 
         target.setRevert(false);
@@ -705,15 +721,23 @@ abstract contract WormholeIntegrationTest is Test {
 
         assertTrue(success);
         assertEq(returnData.length, 0);
-        assertTrue(decoder.consumed(hash));
+        assertTrue(receiverHub.consumed(keccak256(messages[0].payload)));
         assertEq(target.callCount(), 1);
         assertEq(target.lastData(), CALL_DATA);
 
-        // It cannot be submitted again once it has succeeded.
-        (success, returnData) = WormholeRelayer.relay(address(receiverHub), encodedVM);
+        // Submitted again once it has succeeded, it makes no calls.
+        vm.expectEmit(address(receiverHub));
+        emit IReceiverHub.MultichainMessageReceived(
+            IWormholeCalls.wormholeCall.selector,
+            keccak256(messages[0].payload),
+            IReceiverHub.Disposition.AlreadyConsumed,
+            address(this),
+            address(decoder)
+        );
 
-        assertFalse(success);
-        assertEq(returnData, abi.encodeWithSelector(WormholeError.AlreadyConsumed.selector));
+        (success,) = WormholeRelayer.relay(address(receiverHub), encodedVM);
+
+        assertTrue(success);
         assertEq(target.callCount(), 1);
     }
 
@@ -792,14 +816,22 @@ abstract contract WormholeIntegrationTest is Test {
         assertTrue(success);
         assertEq(target.callCount(), 0);
 
-        // The decoder consumed the hash, so the expired message cannot be relayed again.
-        assertTrue(decoder.consumed(WormholeRelayer.hash(messages[0])));
+        // The message is not consumed, so relaying it again gives the same receipt.
+        assertFalse(receiverHub.consumed(keccak256(messages[0].payload)));
 
-        (bool replayed, bytes memory returnData) =
-            WormholeRelayer.relay(address(receiverHub), encodedVM);
+        vm.expectEmit(address(receiverHub));
+        emit IReceiverHub.MultichainMessageReceived(
+            IWormholeCalls.wormholeCall.selector,
+            keccak256(messages[0].payload),
+            IReceiverHub.Disposition.Expired,
+            address(this),
+            address(decoder)
+        );
 
-        assertFalse(replayed);
-        assertEq(returnData, abi.encodeWithSelector(WormholeError.AlreadyConsumed.selector));
+        (success,) = WormholeRelayer.relay(address(receiverHub), encodedVM);
+
+        assertTrue(success);
+        assertEq(target.callCount(), 0);
     }
 
     function testRelayFromOtherL1Contract() public {
@@ -1113,7 +1145,7 @@ abstract contract WormholeIntegrationTest is Test {
             returnData,
             abi.encodeWithSelector(WormholeError.ParseVerifyVM.selector, "VM signature invalid")
         );
-        assertFalse(decoder.consumed(WormholeRelayer.hash(messages[0])));
+        assertFalse(receiverHub.consumed(keccak256(messages[0].payload)));
     }
 
     function testRelayAfterGuardianSetRotation() public {
@@ -1168,11 +1200,11 @@ abstract contract WormholeIntegrationTest is Test {
             abi.encodeWithSelector(WormholeError.ParseVerifyVM.selector, "guardian set has expired")
         );
         assertLt(vm.getBlockTimestamp(), messages[0].timestamp + MESSAGE_TIMEOUT);
-        assertFalse(decoder.consumed(hash));
+        assertFalse(receiverHub.consumed(keccak256(messages[0].payload)));
         assertEq(target.callCount(), 0);
 
         // The message is not, the new set can sign it, which changes the Verifiable Message but
-        // not the hash the decoder goes by.
+        // not the message.
         bytes memory resignedVM = WormholeRelayer.sign(messages[0], L2_WORMHOLE);
 
         (VerifiableMessage memory parsed, bool resignedValid,) =
@@ -1185,7 +1217,7 @@ abstract contract WormholeIntegrationTest is Test {
         (success,) = WormholeRelayer.relay(address(receiverHub), resignedVM);
 
         assertTrue(success);
-        assertTrue(decoder.consumed(hash));
+        assertTrue(receiverHub.consumed(keccak256(messages[0].payload)));
         assertEq(target.callCount(), 1);
     }
 }
@@ -1417,7 +1449,7 @@ contract WormholeMultichainTest is Test {
             returnData,
             abi.encodeWithSelector(IReceiverHub.NotToThisChain.selector, remotes[0].chainId)
         );
-        assertFalse(remotes[1].decoder.consumed(WormholeRelayer.hash(messages[0])));
+        assertFalse(remotes[1].receiverHub.consumed(keccak256(messages[0].payload)));
 
         vm.selectFork(remotes[0].fork);
 

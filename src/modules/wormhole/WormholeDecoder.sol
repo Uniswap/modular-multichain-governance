@@ -21,13 +21,6 @@ contract WormholeDecoder is IDecoder {
     /// @notice Wormhole core on local chain.
     address public immutable WORMHOLE;
 
-    /// @notice Maps Verifiable Message hashes to whether they have been consumed on this chain.
-    /// @dev The Wormhole core computes the hash over the message body, which includes the emitter
-    ///      and its sequence number, so every published message has a distinct hash. The guardian
-    ///      signatures are not part of the hash, so re-signing a message does not change it.
-    /// @dev Messages may be relayed in any order.
-    mapping(bytes32 hash => bool) public consumed;
-
     constructor(address senderHub, address receiverHub, address wormhole) {
         SENDER_HUB = senderHub;
         RECEIVER_HUB = receiverHub;
@@ -39,12 +32,13 @@ contract WormholeDecoder is IDecoder {
     /// @dev Verification and message format is checked by Wormhole core.
     /// @dev `vm.emitterChainId` refers to the Wormhole-defined "chainId" system, which is separate
     ///      from the EIP-155 chain Id. The Receiver Hub checks the chain the message targets.
-    /// @dev Each hash is consumed at most once, so a Verifiable Message cannot be replayed.
+    /// @dev Messages may be relayed in any order, and more than once. The Receiver Hub makes the
+    ///      calls of each message at most once.
     /// @param data Encoded `wormholeCall` function.
     /// @return Encoded `MultichainMessage`, as SenderHub sent it.
     /// @return Always true, so the Receiver Hub never logs a message from this decoder as
     ///         `Pending`.
-    function decode(address, bytes calldata data) public returns (bytes memory, bool) {
+    function decode(address, bytes calldata data) public view returns (bytes memory, bool) {
         require(msg.sender == RECEIVER_HUB, CallerNotReceiverHub());
         require(data.length >= 4, CalldataTooShort());
 
@@ -60,10 +54,6 @@ contract WormholeDecoder is IDecoder {
         require(valid, WormholeError.ParseVerifyVM(reason));
         require(SENDER_HUB == address(uint160(uint256(vm.emitterAddress))), NotFromSenderHub());
         require(vm.emitterChainId == ETH_WORMHOLE_CHAIN_ID, WormholeError.NotFromEthereum());
-
-        require(!consumed[vm.hash], WormholeError.AlreadyConsumed());
-
-        consumed[vm.hash] = true;
 
         return (vm.payload, true);
     }

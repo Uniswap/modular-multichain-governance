@@ -42,7 +42,6 @@ contract WormholeDecoderTest is Test {
 
     bytes32 internal constant MESSAGE_HASH = keccak256("message");
     bytes32 internal constant NEXT_MESSAGE_HASH = keccak256("next message");
-    bytes32 internal constant OTHER_MESSAGE_HASH = keccak256("other message");
 
     bytes internal constant ENCODED_VM = hex"deadbeef";
     bytes internal constant MULTICHAIN_MESSAGE = hex"1234abcd1234abcd1234abcd1234abcd1234abcd01";
@@ -61,8 +60,6 @@ contract WormholeDecoderTest is Test {
         assertEq(fresh.SENDER_HUB(), senderHub);
         assertEq(fresh.RECEIVER_HUB(), receiverHub);
         assertEq(fresh.WORMHOLE(), address(wormhole));
-        assertFalse(fresh.consumed(bytes32(0)));
-        assertFalse(fresh.consumed(MESSAGE_HASH));
     }
 
     function testDecode() public {
@@ -101,8 +98,6 @@ contract WormholeDecoderTest is Test {
 
         assertEq(decoded, multichainMessage);
         assertTrue(ready);
-        assertTrue(decoder.consumed(MESSAGE_HASH));
-        assertFalse(decoder.consumed(NEXT_MESSAGE_HASH));
     }
 
     function testDecodeEmptyMessage() public {
@@ -392,231 +387,17 @@ contract WormholeDecoderTest is Test {
         );
 
         vm.prank(receiverHub);
-        decoder.decode(address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM)));
-
-        assertTrue(decoder.consumed(MESSAGE_HASH));
-
-        vm.prank(receiverHub);
-        vm.expectRevert(WormholeError.AlreadyConsumed.selector);
-        decoder.decode(address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM)));
-
-        assertTrue(decoder.consumed(MESSAGE_HASH));
-    }
-
-    function testDecodeReplayDifferentMessage() public {
-        Call[] memory calls = new Call[](1);
-        calls[0] = Call({target: callTargetA, value: 0, data: CALL_DATA});
-        bytes memory multichainMessage = abi.encode(
-            MultichainMessage({
-                messageId: 0,
-                receiverHub: receiverHub,
-                deadline: block.timestamp,
-                action: MultichainAction({chainId: block.chainid, calls: calls})
-            })
-        );
-
-        wormhole.setParseAndVerifyVM(
-            VerifiableMessage({
-                version: VERSION,
-                timestamp: uint32(block.timestamp),
-                nonce: 0,
-                emitterChainId: ETH_WORMHOLE_CHAIN_ID,
-                emitterAddress: bytes32(uint256(uint160(senderHub))),
-                sequence: 0,
-                consistencyLevel: CONSISTENCY_LEVEL,
-                payload: MULTICHAIN_MESSAGE,
-                guardianSetIndex: 0,
-                signatures: new Signature[](0),
-                hash: MESSAGE_HASH
-            }),
-            true,
-            ""
-        );
+        (bytes memory first, bool firstReady) =
+            decoder.decode(address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM)));
 
         vm.prank(receiverHub);
-        decoder.decode(address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM)));
+        (bytes memory second, bool secondReady) =
+            decoder.decode(address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM)));
 
-        wormhole.setParseAndVerifyVM(
-            VerifiableMessage({
-                version: VERSION,
-                timestamp: uint32(block.timestamp),
-                nonce: 0,
-                emitterChainId: ETH_WORMHOLE_CHAIN_ID,
-                emitterAddress: bytes32(uint256(uint160(senderHub))),
-                sequence: 0,
-                consistencyLevel: CONSISTENCY_LEVEL,
-                payload: multichainMessage,
-                guardianSetIndex: 0,
-                signatures: new Signature[](0),
-                hash: MESSAGE_HASH
-            }),
-            true,
-            ""
-        );
-
-        vm.prank(receiverHub);
-        vm.expectRevert(WormholeError.AlreadyConsumed.selector);
-        decoder.decode(address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM)));
-    }
-
-    function testDecodeOutOfOrder() public {
-        wormhole.setParseAndVerifyVM(
-            VerifiableMessage({
-                version: VERSION,
-                timestamp: uint32(block.timestamp),
-                nonce: 0,
-                emitterChainId: ETH_WORMHOLE_CHAIN_ID,
-                emitterAddress: bytes32(uint256(uint160(senderHub))),
-                sequence: 0,
-                consistencyLevel: CONSISTENCY_LEVEL,
-                payload: MULTICHAIN_MESSAGE,
-                guardianSetIndex: 0,
-                signatures: new Signature[](0),
-                hash: OTHER_MESSAGE_HASH
-            }),
-            true,
-            ""
-        );
-
-        vm.prank(receiverHub);
-        decoder.decode(address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM)));
-
-        assertTrue(decoder.consumed(OTHER_MESSAGE_HASH));
-        assertFalse(decoder.consumed(MESSAGE_HASH));
-
-        wormhole.setParseAndVerifyVM(
-            VerifiableMessage({
-                version: VERSION,
-                timestamp: uint32(block.timestamp),
-                nonce: 0,
-                emitterChainId: ETH_WORMHOLE_CHAIN_ID,
-                emitterAddress: bytes32(uint256(uint160(senderHub))),
-                sequence: 0,
-                consistencyLevel: CONSISTENCY_LEVEL,
-                payload: MULTICHAIN_MESSAGE,
-                guardianSetIndex: 0,
-                signatures: new Signature[](0),
-                hash: MESSAGE_HASH
-            }),
-            true,
-            ""
-        );
-
-        vm.prank(receiverHub);
-        decoder.decode(address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM)));
-
-        assertTrue(decoder.consumed(OTHER_MESSAGE_HASH));
-        assertTrue(decoder.consumed(MESSAGE_HASH));
-        assertFalse(decoder.consumed(NEXT_MESSAGE_HASH));
-    }
-
-    function testDecodeHashZero() public {
-        wormhole.setParseAndVerifyVM(
-            VerifiableMessage({
-                version: VERSION,
-                timestamp: uint32(block.timestamp),
-                nonce: 0,
-                emitterChainId: ETH_WORMHOLE_CHAIN_ID,
-                emitterAddress: bytes32(uint256(uint160(senderHub))),
-                sequence: 0,
-                consistencyLevel: CONSISTENCY_LEVEL,
-                payload: MULTICHAIN_MESSAGE,
-                guardianSetIndex: 0,
-                signatures: new Signature[](0),
-                hash: bytes32(0)
-            }),
-            true,
-            ""
-        );
-
-        vm.prank(receiverHub);
-        decoder.decode(address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM)));
-
-        assertTrue(decoder.consumed(bytes32(0)));
-
-        vm.prank(receiverHub);
-        vm.expectRevert(WormholeError.AlreadyConsumed.selector);
-        decoder.decode(address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM)));
-    }
-
-    function testDecodeHashMax() public {
-        wormhole.setParseAndVerifyVM(
-            VerifiableMessage({
-                version: VERSION,
-                timestamp: uint32(block.timestamp),
-                nonce: 0,
-                emitterChainId: ETH_WORMHOLE_CHAIN_ID,
-                emitterAddress: bytes32(uint256(uint160(senderHub))),
-                sequence: 0,
-                consistencyLevel: CONSISTENCY_LEVEL,
-                payload: MULTICHAIN_MESSAGE,
-                guardianSetIndex: 0,
-                signatures: new Signature[](0),
-                hash: bytes32(type(uint256).max)
-            }),
-            true,
-            ""
-        );
-
-        vm.prank(receiverHub);
-        decoder.decode(address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM)));
-
-        assertTrue(decoder.consumed(bytes32(type(uint256).max)));
-
-        vm.prank(receiverHub);
-        vm.expectRevert(WormholeError.AlreadyConsumed.selector);
-        decoder.decode(address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM)));
-    }
-
-    function testDecodeNotConsumedOnRevert() public {
-        wormhole.setParseAndVerifyVM(
-            VerifiableMessage({
-                version: VERSION,
-                timestamp: uint32(block.timestamp),
-                nonce: 0,
-                emitterChainId: ETH_WORMHOLE_CHAIN_ID,
-                emitterAddress: bytes32(uint256(uint160(senderHub))),
-                sequence: 0,
-                consistencyLevel: CONSISTENCY_LEVEL,
-                payload: MULTICHAIN_MESSAGE,
-                guardianSetIndex: 0,
-                signatures: new Signature[](0),
-                hash: MESSAGE_HASH
-            }),
-            false,
-            INVALID_REASON
-        );
-
-        vm.prank(receiverHub);
-        vm.expectRevert(
-            abi.encodeWithSelector(WormholeError.ParseVerifyVM.selector, INVALID_REASON)
-        );
-        decoder.decode(address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM)));
-
-        assertFalse(decoder.consumed(MESSAGE_HASH));
-
-        wormhole.setParseAndVerifyVM(
-            VerifiableMessage({
-                version: VERSION,
-                timestamp: uint32(block.timestamp),
-                nonce: 0,
-                emitterChainId: ETH_WORMHOLE_CHAIN_ID,
-                emitterAddress: bytes32(uint256(uint160(senderHub))),
-                sequence: 0,
-                consistencyLevel: CONSISTENCY_LEVEL,
-                payload: MULTICHAIN_MESSAGE,
-                guardianSetIndex: 0,
-                signatures: new Signature[](0),
-                hash: MESSAGE_HASH
-            }),
-            true,
-            ""
-        );
-
-        vm.prank(receiverHub);
-        decoder.decode(address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM)));
-
-        assertTrue(decoder.consumed(MESSAGE_HASH));
+        assertEq(first, MULTICHAIN_MESSAGE);
+        assertEq(second, MULTICHAIN_MESSAGE);
+        assertTrue(firstReady);
+        assertTrue(secondReady);
     }
 
     function testDecodePayloadVerbatim() public {
@@ -735,7 +516,5 @@ contract WormholeDecoderTest is Test {
         assertTrue(ready);
         assertEq(otherDecoded, MULTICHAIN_MESSAGE);
         assertTrue(otherDecodedReady);
-        assertTrue(decoder.consumed(MESSAGE_HASH));
-        assertTrue(otherHubDecoder.consumed(MESSAGE_HASH));
     }
 }

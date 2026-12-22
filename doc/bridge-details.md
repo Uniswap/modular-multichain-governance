@@ -202,17 +202,15 @@ and relative simplicity of actions, we do not enforce sequencing.
 ### Replay Protection
 
 Replay protection, generally enforced by sequencing, may be managed by the bridge or it may be
-required to check by the user's receiver contract. A bridge's own protection covers only that
-bridge's deliveries. The `ReceiverHub` makes the calls of each message at most once, whichever
-bridges deliver it. See [Consumption](./receiver-hub.md#consumption).
-
-> Note: Generally, `Decoder`s do not hold state. The `WormholeDecoder` is the exception: it reverts
-> a second relay of the same Verifiable Message.
+required to check by the user's receiver contract. No `Decoder` keeps a record of deliveries. A
+bridge's own protection covers only that bridge's deliveries. The `ReceiverHub` makes the calls of
+each message at most once, whichever bridges deliver it. See
+[Consumption](./receiver-hub.md#consumption).
 
 | Bridge         | Relay Protection         |
 | -------------- | ------------------------ |
 | CCIP           | Yes, on message hash     |
-| Wormhole       | No, but `vm` has `.hash` |
+| Wormhole       | No                       |
 | Arbitrum Orbit | Yes, intrinsic           |
 | OP Stack       | Yes, intrinsic           |
 | Polygon Fx     | Yes, intrinsic           |

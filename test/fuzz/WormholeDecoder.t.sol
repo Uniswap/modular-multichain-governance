@@ -125,7 +125,6 @@ contract WormholeDecoderFuzzTest is Test {
 
         assertEq(returnData, expected);
         assertEq(success, keccak256(expected) == keccak256(abi.encode(multichainMessage, true)));
-        assertEq(decoder.consumed(input.messageHash), success);
     }
 
     function testFuzzDecodeArbitraryMessage(
@@ -256,96 +255,6 @@ contract WormholeDecoderFuzzTest is Test {
 
         assertEq(successWith, successWithout);
         assertEq(returnDataHashWith, keccak256(returnDataWithout));
-    }
-
-    function testFuzzDecodeReplay(
-        bytes32 firstHash,
-        bytes32 secondHash,
-        bool repeat,
-        uint256 callCount
-    ) public {
-        if (repeat) secondHash = firstHash;
-
-        address receiverHub = fixedReceiverHub;
-        MockWormhole wormhole = new MockWormhole();
-        WormholeDecoder decoder = new WormholeDecoder(senderHub, receiverHub, address(wormhole));
-
-        Call[] memory calls = new Call[](bound(callCount, 0, 8));
-        for (uint256 i; i < calls.length; i++) {
-            calls[i] = Call({target: vm.addr(i + 1), value: i, data: abi.encode(i)});
-        }
-
-        bytes memory multichainMessage = abi.encode(
-            MultichainMessage({
-                messageId: 0,
-                receiverHub: receiverHub,
-                deadline: block.timestamp,
-                action: MultichainAction({chainId: block.chainid, calls: calls})
-            })
-        );
-
-        wormhole.setParseAndVerifyVM(
-            VerifiableMessage({
-                version: VERSION,
-                timestamp: uint32(block.timestamp),
-                nonce: 0,
-                emitterChainId: ETH_WORMHOLE_CHAIN_ID,
-                emitterAddress: bytes32(uint256(uint160(senderHub))),
-                sequence: 0,
-                consistencyLevel: CONSISTENCY_LEVEL,
-                payload: multichainMessage,
-                guardianSetIndex: 0,
-                signatures: new Signature[](0),
-                hash: firstHash
-            }),
-            true,
-            ""
-        );
-
-        vm.prank(receiverHub);
-        (bytes memory firstDecoded, bool firstDecodedReady) =
-            decoder.decode(address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM)));
-
-        wormhole.setParseAndVerifyVM(
-            VerifiableMessage({
-                version: VERSION,
-                timestamp: uint32(block.timestamp),
-                nonce: 0,
-                emitterChainId: ETH_WORMHOLE_CHAIN_ID,
-                emitterAddress: bytes32(uint256(uint160(senderHub))),
-                sequence: 0,
-                consistencyLevel: CONSISTENCY_LEVEL,
-                payload: multichainMessage,
-                guardianSetIndex: 0,
-                signatures: new Signature[](0),
-                hash: secondHash
-            }),
-            true,
-            ""
-        );
-
-        assertTrue(decoder.consumed(firstHash));
-
-        if (secondHash == firstHash) {
-            vm.prank(receiverHub);
-            vm.expectRevert(WormholeError.AlreadyConsumed.selector);
-            decoder.decode(address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM)));
-        } else {
-            assertFalse(decoder.consumed(secondHash));
-
-            vm.prank(receiverHub);
-            (bytes memory secondDecoded, bool secondDecodedReady) = decoder.decode(
-                address(0x00), abi.encodeCall(IWormholeCalls.wormholeCall, (ENCODED_VM))
-            );
-
-            assertEq(secondDecoded, multichainMessage);
-            assertTrue(secondDecodedReady);
-        }
-
-        assertEq(firstDecoded, multichainMessage);
-        assertTrue(firstDecodedReady);
-        assertTrue(decoder.consumed(firstHash));
-        assertTrue(decoder.consumed(secondHash));
     }
 
     function testFuzzDecodeShortCalldata(bytes calldata data) public {
