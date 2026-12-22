@@ -21,7 +21,7 @@ bridge call. This ensures the `SenderHub` is always the caller on L1.
 
 The `ReceiverHub` assigns a `Decoder` module for a given calldata payload (by its selector). When the `ReceiverHub` is
 called, it dispatches the encoded data to the respective `Decoder`, then the `Decoder` validates the data and returns
-the originally sent `MultichainMessage`, whose calls `ReceiverHub` runs unless the message is past its deadline or its decoder returns `ready` false. This
+the originally sent `MultichainMessage`, whose calls `ReceiverHub` runs unless it has already consumed the message, the message is past its deadline or its decoder returns `ready` false. This
 ensures the `ReceiverHub` is always the caller on the remote chain.
 
 ```mermaid

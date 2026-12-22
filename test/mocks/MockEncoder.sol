@@ -10,6 +10,9 @@ contract MockEncoder is IEncoder {
     bool public shouldRevert;
     bytes public revertData;
 
+    address public reenterTarget;
+    bytes public reenterData;
+
     uint256 public encodeCount;
     uint256 public lastChainId;
     address public lastReceiverHub;
@@ -28,6 +31,12 @@ contract MockEncoder is IEncoder {
     function setRevert(bool revert_, bytes memory data) external {
         shouldRevert = revert_;
         revertData = data;
+    }
+
+    /// @notice Calls `target` with `data` from the next `encode`, once.
+    function setReenter(address target, bytes memory data) external {
+        reenterTarget = target;
+        reenterData = data;
     }
 
     function returnCalls() external view returns (Call[] memory) {
@@ -53,6 +62,13 @@ contract MockEncoder is IEncoder {
         lastReceiverHub = receiverHub;
         lastValue = value;
         lastMultichainMessage = multichainMessage;
+
+        address target = reenterTarget;
+        if (target != address(0x00)) {
+            reenterTarget = address(0x00);
+            (bool success,) = target.call(reenterData);
+            require(success);
+        }
 
         return _returnCalls;
     }

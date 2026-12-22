@@ -80,6 +80,7 @@ contract CCIPEncoderFuzzTest is Test {
         }
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
+                messageId: 0,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
                 action: MultichainAction({chainId: chainId, calls: calls})
@@ -160,6 +161,7 @@ contract CCIPEncoderFuzzTest is Test {
         }
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
+                messageId: 0,
                 receiverHub: fixedReceiverHub,
                 deadline: block.timestamp,
                 action: MultichainAction({chainId: CHAIN_ID, calls: calls})

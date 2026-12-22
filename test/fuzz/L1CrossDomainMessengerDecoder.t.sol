@@ -59,6 +59,7 @@ contract L1CrossDomainMessengerDecoderFuzzTest is Test {
 
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
+                messageId: 0,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
                 action: MultichainAction({chainId: block.chainid, calls: calls})

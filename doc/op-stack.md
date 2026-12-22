@@ -86,8 +86,8 @@ The limit is the portal's, on the data of the deposit, which is the whole `relay
 | `crossDomainMessengerCall` selector, padded to a 32 byte word          |      `32` |
 | Offset and length of the `multichainMessage` argument                  |      `64` |
 | Left for the encoded `MultichainMessage`                               | `119_648` |
-| ABI encoding of a `MultichainMessage` of one call, before its calldata |     `384` |
-| Most calldata a single call can carry, padded to 32 byte words         | `119_264` |
+| ABI encoding of a `MultichainMessage` of one call, before its calldata |     `416` |
+| Most calldata a single call can carry, padded to 32 byte words         | `119_232` |
 | Total deposit data limit                                               | `120_000` |
 
 Everything after the first `228` bytes is padded to 32 byte words, so the last `28` bytes under the
@@ -127,8 +127,8 @@ action does not use.
 
 | `minGasLimit` | L2 gas bought | L1 gas used by `sendMessage` |
 | ------------: | ------------: | ---------------------------: |
-|           `0` |     `314_320` |                    `380_940` |
-|   `1_000_000` |   `1_330_193` |                  `1_396_867` |
+|           `0` |     `318_416` |                    `389_811` |
+|   `1_000_000` |   `1_334_289` |                  `1_405_722` |
 
 The rows are for an action of one call with 2 bytes of calldata. The L1 figure is `sendMessage`
 called on Optimism's messenger directly, without the hubs.
@@ -158,8 +158,8 @@ until the owner calls `withdraw`.
 The portal mints the Ether on L2. The `L2CrossDomainMessenger` passes all of it to the
 `ReceiverHub` with the message, and the `ReceiverHub` passes each call its own value. While a
 message is failed the `L2CrossDomainMessenger` holds its Ether, and a successful retry delivers it.
-If the message is at or before its `deadline`, none is left on the `ReceiverHub` or on an alias. If
-the message is past its `deadline`, the `ReceiverHub` makes no calls and keeps all of the Ether.
+If the `ReceiverHub` makes the calls, none is left on it or on an alias. If the message is past its
+`deadline` or already consumed, the `ReceiverHub` makes no calls and keeps all of the Ether.
 
 On a chain with a custom gas token, such as X Layer, whose native asset is OKB, the portal reverts
 on any deposit that carries Ether with `OptimismPortal_NotAllowedOnCGTMode()`. An action with call

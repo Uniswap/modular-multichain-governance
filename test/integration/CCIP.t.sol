@@ -125,8 +125,8 @@ abstract contract CCIPIntegrationTest is Test {
     // Calls are ABI encoded into the data in whole words, a single call without call data takes
     // `EMPTY_CALL_DATA_LENGTH` bytes. `MAX_CALL_DATA_LENGTH` is the most call data that single
     // call can have.
-    uint256 internal constant EMPTY_CALL_DATA_LENGTH = 384;
-    uint256 internal constant MAX_CALL_DATA_LENGTH = 30_848;
+    uint256 internal constant EMPTY_CALL_DATA_LENGTH = 416;
+    uint256 internal constant MAX_CALL_DATA_LENGTH = 30_816;
 
     uint256 internal constant FUNDING = 10 ether;
     uint256 internal constant FIRST_VALUE = 1 ether;
@@ -249,6 +249,7 @@ abstract contract CCIPIntegrationTest is Test {
         bytes32 messageHash = keccak256(
             abi.encode(
                 MultichainMessage({
+                    messageId: 0,
                     receiverHub: address(receiverHub),
                     deadline: deadline,
                     action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
@@ -260,6 +261,7 @@ abstract contract CCIPIntegrationTest is Test {
             receiver: abi.encode(address(receiverHub)),
             data: abi.encode(
                 MultichainMessage({
+                    messageId: 0,
                     receiverHub: address(receiverHub),
                     deadline: deadline,
                     action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
@@ -308,6 +310,7 @@ abstract contract CCIPIntegrationTest is Test {
             messages[0].data,
             abi.encode(
                 MultichainMessage({
+                    messageId: 0,
                     receiverHub: address(receiverHub),
                     deadline: deadline,
                     action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
@@ -332,6 +335,7 @@ abstract contract CCIPIntegrationTest is Test {
             sender: abi.encode(address(senderHub)),
             data: abi.encode(
                 MultichainMessage({
+                    messageId: 0,
                     receiverHub: address(receiverHub),
                     deadline: deadline,
                     action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
@@ -397,6 +401,7 @@ abstract contract CCIPIntegrationTest is Test {
                 0,
                 abi.encode(
                     MultichainMessage({
+                        messageId: 0,
                         receiverHub: address(receiverHub),
                         deadline: deadline,
                         action: MultichainAction({chainId: L2_CHAIN_ID, calls: actions[0].calls})
@@ -472,6 +477,7 @@ abstract contract CCIPIntegrationTest is Test {
                 0,
                 abi.encode(
                     MultichainMessage({
+                        messageId: 0,
                         receiverHub: address(receiverHub),
                         deadline: deadline,
                         action: MultichainAction({chainId: L2_CHAIN_ID, calls: actions[0].calls})
@@ -511,6 +517,7 @@ abstract contract CCIPIntegrationTest is Test {
                 0,
                 abi.encode(
                     MultichainMessage({
+                        messageId: 0,
                         receiverHub: address(receiverHub),
                         deadline: deadline,
                         action: MultichainAction({chainId: L2_CHAIN_ID, calls: actions[0].calls})
@@ -544,6 +551,7 @@ abstract contract CCIPIntegrationTest is Test {
                 0,
                 abi.encode(
                     MultichainMessage({
+                        messageId: 0,
                         receiverHub: address(receiverHub),
                         deadline: deadline,
                         action: MultichainAction({chainId: L2_CHAIN_ID, calls: actions[0].calls})
@@ -585,32 +593,47 @@ abstract contract CCIPIntegrationTest is Test {
         actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: calls});
         actions[1] = MultichainAction({chainId: L2_CHAIN_ID, calls: calls});
 
-        uint256 fee =
-            encoder.encode(
-                actions[0].chainId,
-                address(receiverHub),
-                0,
-                abi.encode(
-                    MultichainMessage({
-                        receiverHub: address(receiverHub),
-                        deadline: deadline,
-                        action: MultichainAction({chainId: L2_CHAIN_ID, calls: actions[0].calls})
-                    })
-                )
-            )[0]
-            .value;
+        uint256 fee;
+        for (uint256 i; i < 2; i++) {
+            fee += encoder.encode(
+                    L2_CHAIN_ID,
+                    address(receiverHub),
+                    0,
+                    abi.encode(
+                        MultichainMessage({
+                            messageId: i,
+                            receiverHub: address(receiverHub),
+                            deadline: deadline,
+                            action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
+                        })
+                    )
+                )[0]
+                .value;
+        }
 
         vm.recordLogs();
 
         vm.prank(admin);
-        senderHub.sendMultichainActions{value: 2 * fee}(actions);
+        senderHub.sendMultichainActions{value: fee}(actions);
 
         CCIPRelayer.Message[] memory messages = CCIPRelayer.messages(vm.getRecordedLogs(), onRamp);
 
-        // Sent in the same block with the same data, the messages still differ by the number the
-        // OnRamp gave each, and so do their ids.
+        // Sent in the same block with the same calls, the messages still differ by the message ID
+        // the Sender Hub gave each, and by the number the OnRamp gave each.
         assertEq(messages.length, 2);
-        assertEq(messages[0].data, messages[1].data);
+        for (uint256 i; i < 2; i++) {
+            assertEq(
+                messages[i].data,
+                abi.encode(
+                    MultichainMessage({
+                        messageId: i,
+                        receiverHub: address(receiverHub),
+                        deadline: deadline,
+                        action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
+                    })
+                )
+            );
+        }
         assertEq(messages[0].messageNumber + 1, messages[1].messageNumber);
         assertNotEq(CCIPRelayer.id(messages[0]), CCIPRelayer.id(messages[1]));
         assertEq(address(senderHub).balance, 0);
@@ -651,6 +674,7 @@ abstract contract CCIPIntegrationTest is Test {
 
         uint256 size = abi.encode(
                 MultichainMessage({
+                    messageId: 0,
                     receiverHub: address(receiverHub),
                     deadline: deadline,
                     action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
@@ -662,6 +686,7 @@ abstract contract CCIPIntegrationTest is Test {
         assertEq(
             abi.encode(
                 MultichainMessage({
+                    messageId: 0,
                     receiverHub: address(receiverHub),
                     deadline: deadline,
                     action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
@@ -680,6 +705,7 @@ abstract contract CCIPIntegrationTest is Test {
                 0,
                 abi.encode(
                     MultichainMessage({
+                        messageId: 0,
                         receiverHub: address(receiverHub),
                         deadline: deadline,
                         action: MultichainAction({chainId: L2_CHAIN_ID, calls: actions[0].calls})
@@ -700,6 +726,7 @@ abstract contract CCIPIntegrationTest is Test {
             messages[0].data,
             abi.encode(
                 MultichainMessage({
+                    messageId: 0,
                     receiverHub: address(receiverHub),
                     deadline: deadline,
                     action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
@@ -737,6 +764,7 @@ abstract contract CCIPIntegrationTest is Test {
 
         uint256 size = abi.encode(
                 MultichainMessage({
+                    messageId: 0,
                     receiverHub: address(receiverHub),
                     deadline: deadline,
                     action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
@@ -747,6 +775,7 @@ abstract contract CCIPIntegrationTest is Test {
         assertEq(
             abi.encode(
                 MultichainMessage({
+                    messageId: 0,
                     receiverHub: address(receiverHub),
                     deadline: deadline,
                     action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
@@ -782,6 +811,7 @@ abstract contract CCIPIntegrationTest is Test {
                     0,
                     abi.encode(
                         MultichainMessage({
+                            messageId: 0,
                             receiverHub: address(receiverHub),
                             deadline: deadline,
                             action: MultichainAction({
@@ -797,6 +827,7 @@ abstract contract CCIPIntegrationTest is Test {
                     0,
                     abi.encode(
                         MultichainMessage({
+                            messageId: 1,
                             receiverHub: address(receiverHub),
                             deadline: deadline,
                             action: MultichainAction({
@@ -848,6 +879,7 @@ abstract contract CCIPIntegrationTest is Test {
                 0,
                 abi.encode(
                     MultichainMessage({
+                        messageId: 0,
                         receiverHub: address(receiverHub),
                         deadline: deadline,
                         action: MultichainAction({chainId: L2_CHAIN_ID, calls: actions[0].calls})
@@ -930,6 +962,7 @@ abstract contract CCIPIntegrationTest is Test {
         bytes32 messageHash = keccak256(
             abi.encode(
                 MultichainMessage({
+                    messageId: 0,
                     receiverHub: address(receiverHub),
                     deadline: deadline,
                     action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
@@ -944,6 +977,7 @@ abstract contract CCIPIntegrationTest is Test {
                 0,
                 abi.encode(
                     MultichainMessage({
+                        messageId: 0,
                         receiverHub: address(receiverHub),
                         deadline: deadline,
                         action: MultichainAction({chainId: L2_CHAIN_ID, calls: actions[0].calls})
@@ -1061,6 +1095,7 @@ abstract contract CCIPIntegrationTest is Test {
                 0,
                 abi.encode(
                     MultichainMessage({
+                        messageId: 0,
                         receiverHub: address(receiverHub),
                         deadline: deadline,
                         action: MultichainAction({chainId: L2_CHAIN_ID, calls: actions[0].calls})
@@ -1134,6 +1169,7 @@ abstract contract CCIPIntegrationTest is Test {
                 0,
                 abi.encode(
                     MultichainMessage({
+                        messageId: 0,
                         receiverHub: address(receiverHub),
                         deadline: deadline,
                         action: MultichainAction({chainId: L2_CHAIN_ID, calls: actions[0].calls})
@@ -1205,6 +1241,7 @@ abstract contract CCIPIntegrationTest is Test {
                 0,
                 abi.encode(
                     MultichainMessage({
+                        messageId: 0,
                         receiverHub: address(receiverHub),
                         deadline: deadline,
                         action: MultichainAction({chainId: L2_CHAIN_ID, calls: actions[0].calls})
@@ -1292,6 +1329,7 @@ abstract contract CCIPIntegrationTest is Test {
                 0,
                 abi.encode(
                     MultichainMessage({
+                        messageId: 0,
                         receiverHub: address(receiverHub),
                         deadline: deadline,
                         action: MultichainAction({chainId: L2_CHAIN_ID, calls: actions[0].calls})
@@ -1329,6 +1367,7 @@ abstract contract CCIPIntegrationTest is Test {
             receiver: abi.encode(address(receiverHub)),
             data: abi.encode(
                 MultichainMessage({
+                    messageId: 0,
                     receiverHub: address(receiverHub),
                     deadline: deadline,
                     action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
@@ -1363,6 +1402,7 @@ abstract contract CCIPIntegrationTest is Test {
             messages[0].data,
             abi.encode(
                 MultichainMessage({
+                    messageId: 0,
                     receiverHub: address(receiverHub),
                     deadline: deadline,
                     action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
@@ -1411,6 +1451,7 @@ abstract contract CCIPIntegrationTest is Test {
             receiver: abi.encode(address(receiverHub)),
             data: abi.encode(
                 MultichainMessage({
+                    messageId: 0,
                     receiverHub: address(receiverHub),
                     deadline: deadline,
                     action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
@@ -1470,6 +1511,7 @@ abstract contract CCIPIntegrationTest is Test {
             sender: abi.encode(address(senderHub)),
             data: abi.encode(
                 MultichainMessage({
+                    messageId: 0,
                     receiverHub: address(receiverHub),
                     deadline: deadline,
                     action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
@@ -1509,6 +1551,7 @@ abstract contract CCIPIntegrationTest is Test {
                 0,
                 abi.encode(
                     MultichainMessage({
+                        messageId: 0,
                         receiverHub: address(receiverHub),
                         deadline: deadline,
                         action: MultichainAction({chainId: L2_CHAIN_ID, calls: actions[0].calls})
@@ -1587,6 +1630,7 @@ abstract contract CCIPIntegrationTest is Test {
             tokenTransfer: "",
             data: abi.encode(
                 MultichainMessage({
+                    messageId: 0,
                     receiverHub: address(receiverHub),
                     deadline: deadline,
                     action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
@@ -1641,6 +1685,7 @@ abstract contract CCIPIntegrationTest is Test {
                 0,
                 abi.encode(
                     MultichainMessage({
+                        messageId: 0,
                         receiverHub: address(receiverHub),
                         deadline: deadline,
                         action: MultichainAction({chainId: L2_CHAIN_ID, calls: actions[0].calls})
@@ -1670,6 +1715,7 @@ abstract contract CCIPIntegrationTest is Test {
         // with other calls for its data.
         messages[0].data = abi.encode(
             MultichainMessage({
+                messageId: 0,
                 receiverHub: address(receiverHub),
                 deadline: deadline,
                 action: MultichainAction({chainId: L2_CHAIN_ID, calls: forgedCalls})
@@ -1713,6 +1759,7 @@ abstract contract CCIPIntegrationTest is Test {
                 0,
                 abi.encode(
                     MultichainMessage({
+                        messageId: 0,
                         receiverHub: address(receiverHub),
                         deadline: deadline,
                         action: MultichainAction({chainId: L2_CHAIN_ID, calls: actions[0].calls})
@@ -1910,6 +1957,7 @@ contract CCIPMultichainTest is Test {
                     0,
                     abi.encode(
                         MultichainMessage({
+                            messageId: i,
                             receiverHub: address(remotes[i].receiverHub),
                             deadline: deadline,
                             action: MultichainAction({
@@ -1933,6 +1981,7 @@ contract CCIPMultichainTest is Test {
                 keccak256(
                     abi.encode(
                         MultichainMessage({
+                            messageId: i,
                             receiverHub: address(remotes[i].receiverHub),
                             deadline: deadline,
                             action: MultichainAction({
@@ -1965,6 +2014,7 @@ contract CCIPMultichainTest is Test {
                 messages[i].data,
                 abi.encode(
                     MultichainMessage({
+                        messageId: i,
                         receiverHub: address(remotes[i].receiverHub),
                         deadline: deadline,
                         action: MultichainAction({
@@ -1986,6 +2036,7 @@ contract CCIPMultichainTest is Test {
                 keccak256(
                     abi.encode(
                         MultichainMessage({
+                            messageId: i,
                             receiverHub: address(remotes[i].receiverHub),
                             deadline: deadline,
                             action: MultichainAction({
@@ -2027,6 +2078,7 @@ contract CCIPMultichainTest is Test {
                 0,
                 abi.encode(
                     MultichainMessage({
+                        messageId: 0,
                         receiverHub: address(remotes[0].receiverHub),
                         deadline: deadline,
                         action: MultichainAction({
@@ -2087,6 +2139,7 @@ contract CCIPMultichainTest is Test {
             receiver: abi.encode(address(remotes[0].receiverHub)),
             data: abi.encode(
                 MultichainMessage({
+                    messageId: 0,
                     receiverHub: address(remotes[0].receiverHub),
                     deadline: deadline,
                     action: MultichainAction({chainId: remotes[0].chainId, calls: calls})
@@ -2123,6 +2176,7 @@ contract CCIPMultichainTest is Test {
             messages[0].data,
             abi.encode(
                 MultichainMessage({
+                    messageId: 0,
                     receiverHub: address(remotes[0].receiverHub),
                     deadline: deadline,
                     action: MultichainAction({chainId: remotes[0].chainId, calls: calls})

@@ -23,6 +23,9 @@ contract SenderHub is Owned(msg.sender), ISenderHub {
     uint256 public messageTimeout;
 
     /// @inheritdoc ISenderHub
+    uint256 public nextMessageId;
+
+    /// @inheritdoc ISenderHub
     mapping(uint256 chainId => address) public encoders;
 
     /// @inheritdoc ISenderHub
@@ -86,6 +89,7 @@ contract SenderHub is Owned(msg.sender), ISenderHub {
 
                 bytes memory multichainMessage = abi.encode(
                     MultichainMessage({
+                        messageId: nextMessageId++,
                         receiverHub: receiverHub,
                         deadline: block.timestamp + messageTimeout,
                         action: actions[i]

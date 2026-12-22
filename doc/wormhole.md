@@ -87,7 +87,7 @@ around the payload:
 | Header (a version, a guardian set index and a signature count)                          |   `6` |
 | Signatures (thirteen, 66 bytes each)                                                    | `858` |
 | Body before the payload                                                                 |  `51` |
-| ABI encoding of a `MultichainMessage` of one call, before its calldata                  | `384` |
+| ABI encoding of a `MultichainMessage` of one call, before its calldata                  | `416` |
 
 ### Authentication
 
@@ -142,8 +142,9 @@ calls of an action.
   other guardians is still a replay.
 
 > Note: The `consumed` mapping lives in the decoder, and a new `WormholeDecoder` starts with it
-> empty. Registering a replacement on the `ReceiverHub` lets anyone execute again every action sent
-> to that `ReceiverHub` whose `deadline` has not passed.
+> empty. After a replacement is registered on the `ReceiverHub`, anyone can relay an earlier message
+> again, but the `ReceiverHub` does not repeat its calls. See
+> [Consumption](./receiver-hub.md#consumption).
 
 ### Expiry
 

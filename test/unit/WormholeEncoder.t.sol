@@ -61,6 +61,7 @@ contract WormholeEncoderTest is Test {
         calls[0] = Call({target: callTargetA, value: 0, data: CALL_DATA});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
+                messageId: 0,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
                 action: MultichainAction({chainId: CHAIN_ID, calls: calls})
@@ -104,6 +105,7 @@ contract WormholeEncoderTest is Test {
         calls[0] = Call({target: callTargetA, value: 0, data: CALL_DATA});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
+                messageId: 0,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
                 action: MultichainAction({chainId: CHAIN_ID, calls: calls})
@@ -127,6 +129,7 @@ contract WormholeEncoderTest is Test {
         Call[] memory calls = new Call[](0);
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
+                messageId: 0,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
                 action: MultichainAction({chainId: CHAIN_ID, calls: calls})
@@ -151,6 +154,7 @@ contract WormholeEncoderTest is Test {
         calls[0] = Call({target: callTargetA, value: 0, data: CALL_DATA});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
+                messageId: 0,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
                 action: MultichainAction({chainId: CHAIN_ID, calls: calls})
@@ -173,6 +177,7 @@ contract WormholeEncoderTest is Test {
         Call[] memory calls = new Call[](0);
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
+                messageId: 0,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
                 action: MultichainAction({chainId: CHAIN_ID, calls: calls})
@@ -193,6 +198,7 @@ contract WormholeEncoderTest is Test {
         calls[2] = Call({target: callTargetC, value: 0, data: ""});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
+                messageId: 0,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
                 action: MultichainAction({chainId: CHAIN_ID, calls: calls})
@@ -218,6 +224,7 @@ contract WormholeEncoderTest is Test {
         calls[0] = Call({target: callTargetA, value: 0, data: CALL_DATA});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
+                messageId: 0,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
                 action: MultichainAction({chainId: CHAIN_ID, calls: calls})
@@ -234,6 +241,7 @@ contract WormholeEncoderTest is Test {
         calls[0] = Call({target: callTargetA, value: 0, data: CALL_DATA});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
+                messageId: 0,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
                 action: MultichainAction({chainId: CHAIN_ID, calls: calls})
@@ -267,6 +275,7 @@ contract WormholeEncoderTest is Test {
         calls[0] = Call({target: callTargetA, value: FIRST_VALUE, data: CALL_DATA});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
+                messageId: 0,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
                 action: MultichainAction({chainId: CHAIN_ID, calls: calls})
@@ -283,6 +292,7 @@ contract WormholeEncoderTest is Test {
         Call[] memory calls = new Call[](0);
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
+                messageId: 0,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
                 action: MultichainAction({chainId: CHAIN_ID, calls: calls})

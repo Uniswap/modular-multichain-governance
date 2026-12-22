@@ -76,8 +76,8 @@ abstract contract FxIntegrationTest is Test {
     // Byte length of the state sync for one call without data, and the longest data that keeps
     // the state sync for one call within what the encoder sends and Heimdall passes on. State
     // sync lengths are multiples of a word, the longest that fits is 29,984 bytes.
-    uint256 internal constant EMPTY_CALL_STATE_SYNC_SIZE = 512;
-    uint256 internal constant MAX_CALL_DATA_LENGTH = 29_472;
+    uint256 internal constant EMPTY_CALL_STATE_SYNC_SIZE = 544;
+    uint256 internal constant MAX_CALL_DATA_LENGTH = 29_440;
 
     uint256 internal constant FUNDING = 10 ether;
     uint256 internal constant FIRST_VALUE = 1 ether;
@@ -152,6 +152,7 @@ abstract contract FxIntegrationTest is Test {
         bytes32 messageHash = keccak256(
             abi.encode(
                 MultichainMessage({
+                    messageId: 0,
                     receiverHub: address(receiverHub),
                     deadline: deadline,
                     action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
@@ -161,6 +162,7 @@ abstract contract FxIntegrationTest is Test {
 
         bytes memory message = abi.encode(
             MultichainMessage({
+                messageId: 0,
                 receiverHub: address(receiverHub),
                 deadline: deadline,
                 action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
@@ -323,6 +325,7 @@ abstract contract FxIntegrationTest is Test {
                     address(receiverHub),
                     abi.encode(
                         MultichainMessage({
+                            messageId: 0,
                             receiverHub: address(receiverHub),
                             deadline: deadline,
                             action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
@@ -350,6 +353,7 @@ abstract contract FxIntegrationTest is Test {
                 address(receiverHub),
                 abi.encode(
                     MultichainMessage({
+                        messageId: 0,
                         receiverHub: address(receiverHub),
                         deadline: deadline,
                         action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
@@ -385,6 +389,7 @@ abstract contract FxIntegrationTest is Test {
                 address(receiverHub),
                 abi.encode(
                     MultichainMessage({
+                        messageId: 0,
                         receiverHub: address(receiverHub),
                         deadline: deadline,
                         action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
@@ -404,6 +409,7 @@ abstract contract FxIntegrationTest is Test {
                 address(receiverHub),
                 abi.encode(
                     MultichainMessage({
+                        messageId: 0,
                         receiverHub: address(receiverHub),
                         deadline: deadline,
                         action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
@@ -441,6 +447,7 @@ abstract contract FxIntegrationTest is Test {
         bytes32 messageHash = keccak256(
             abi.encode(
                 MultichainMessage({
+                    messageId: 0,
                     receiverHub: address(receiverHub),
                     deadline: deadline,
                     action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
@@ -650,6 +657,7 @@ abstract contract FxIntegrationTest is Test {
                 address(receiverHub),
                 abi.encode(
                     MultichainMessage({
+                        messageId: 0,
                         receiverHub: address(receiverHub),
                         deadline: deadline,
                         action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
@@ -668,6 +676,7 @@ abstract contract FxIntegrationTest is Test {
                 address(receiverHub),
                 abi.encode(
                     MultichainMessage({
+                        messageId: 0,
                         receiverHub: address(receiverHub),
                         deadline: deadline,
                         action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})

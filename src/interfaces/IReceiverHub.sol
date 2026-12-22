@@ -6,10 +6,12 @@ interface IReceiverHub {
     /// @param CallsMade The hub made every call.
     /// @param Expired The hub made no call, as the message was past its deadline.
     /// @param Pending The hub made no call, as the decoder returned `ready` false.
+    /// @param AlreadyConsumed The hub made no call, as the message was already consumed.
     enum Disposition {
         CallsMade,
         Expired,
-        Pending
+        Pending,
+        AlreadyConsumed
     }
 
     /// @notice Thrown when a decoder is not set for the given selector.
@@ -69,6 +71,13 @@ interface IReceiverHub {
     /// @param interfaceId Interface ID to set.
     /// @return True if the interface is supported.
     function supportsInterface(bytes4 interfaceId) external view returns (bool);
+
+    /// @notice Returns whether the hub has consumed a message, i.e. by making its calls
+    /// @dev The hub makes the calls of each message at most once, whichever bridges and decoders
+    ///      deliver it.
+    /// @param messageHash Hash of the encoded `MultichainMessage`.
+    /// @return True if the message is consumed.
+    function consumed(bytes32 messageHash) external view returns (bool);
 
     /// @notice Sets the selector-decoder pair.
     /// @param selector Selector to use in dispatching.

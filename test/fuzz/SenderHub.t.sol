@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 pragma solidity ^0.8.37;
 
-import {Test} from "lib/forge-std/src/Test.sol";
+import {StdStorage, Test, stdStorage} from "lib/forge-std/src/Test.sol";
 import {SenderHub} from "src/SenderHub.sol";
 import {ISenderHub} from "src/interfaces/ISenderHub.sol";
 import {Call} from "src/types/Call.sol";
@@ -11,6 +11,8 @@ import {MockEncoder} from "test/mocks/MockEncoder.sol";
 import {MockTarget} from "test/mocks/MockTarget.sol";
 
 contract SenderHubFuzzTest is Test {
+    using stdStorage for StdStorage;
+
     uint256 internal constant MIN_MESSAGE_TIMEOUT = 7 days;
     uint256 internal constant MESSAGE_TIMEOUT = 14 days;
     address internal admin = vm.addr(100);
@@ -333,6 +335,7 @@ contract SenderHubFuzzTest is Test {
             encoder.lastMultichainMessage(),
             abi.encode(
                 MultichainMessage({
+                    messageId: 0,
                     receiverHub: senderHub.receiverHubs(actions[0].chainId),
                     deadline: block.timestamp + MESSAGE_TIMEOUT,
                     action: MultichainAction({chainId: actions[0].chainId, calls: actions[0].calls})
@@ -343,13 +346,19 @@ contract SenderHubFuzzTest is Test {
 
     function testFuzzSendMultichainActionsMessageHash(
         uint256 chainId,
+        uint256 messageId,
         uint256 callCount,
         bytes calldata data
     ) public {
         callCount = bound(callCount, 0, 8);
+        messageId = bound(messageId, 0, type(uint256).max - 1);
 
         vm.prank(admin);
         SenderHub senderHub = new SenderHub(MIN_MESSAGE_TIMEOUT, MESSAGE_TIMEOUT);
+
+        stdstore.target(address(senderHub))
+            .sig(ISenderHub.nextMessageId.selector)
+            .checked_write(messageId);
 
         MockEncoder encoder = new MockEncoder();
         MockTarget bridge = new MockTarget();
@@ -379,6 +388,7 @@ contract SenderHubFuzzTest is Test {
             keccak256(
                 abi.encode(
                     MultichainMessage({
+                        messageId: messageId,
                         receiverHub: senderHub.receiverHubs(actions[0].chainId),
                         deadline: block.timestamp + MESSAGE_TIMEOUT,
                         action: MultichainAction({
@@ -392,6 +402,8 @@ contract SenderHubFuzzTest is Test {
 
         vm.prank(admin);
         senderHub.sendMultichainActions(actions);
+
+        assertEq(senderHub.nextMessageId(), messageId + 1);
     }
 
     function testFuzzSendMultichainActionsSumsCallValues(

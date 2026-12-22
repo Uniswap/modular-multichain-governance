@@ -31,6 +31,7 @@ contract FxEncoderFuzzTest is Test {
         }
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
+                messageId: 0,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
                 action: MultichainAction({chainId: chainId, calls: calls})
@@ -105,15 +106,16 @@ contract FxEncoderFuzzTest is Test {
         }
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
+                messageId: 0,
                 receiverHub: fixedReceiverHub,
                 deadline: block.timestamp,
                 action: MultichainAction({chainId: CHAIN_ID, calls: calls})
             })
         );
 
-        // The state sync is 352 bytes without calls, and each call adds 160 bytes and its data,
+        // The state sync is 384 bytes without calls, and each call adds 160 bytes and its data,
         // padded to a word.
-        uint256 stateSyncSize = 352 + (callCount * (160 + ((dataLength + 31) / 32) * 32));
+        uint256 stateSyncSize = 384 + (callCount * (160 + ((dataLength + 31) / 32) * 32));
 
         assertEq(
             abi.encode(address(this), fixedReceiverHub, multichainMessage).length, stateSyncSize
@@ -145,6 +147,7 @@ contract FxEncoderFuzzTest is Test {
         }
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
+                messageId: 0,
                 receiverHub: fixedReceiverHub,
                 deadline: block.timestamp,
                 action: MultichainAction({chainId: CHAIN_ID, calls: calls})

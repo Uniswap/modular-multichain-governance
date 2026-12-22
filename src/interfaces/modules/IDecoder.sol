@@ -25,11 +25,13 @@ interface IDecoder {
     ///      `ready` is true or false.
     /// @param caller The address that called the ReceiverHub.
     /// @param data The full calldata received by the ReceiverHub.
-    /// @return multichainMessage Encoded `MultichainMessage`, as SenderHub sent it.
+    /// @return multichainMessage Encoded `MultichainMessage`, byte for byte as SenderHub sent it,
+    ///         since the Receiver Hub consumes the message by the hash of these bytes.
     /// @return ready True if the decoder lets the Receiver Hub make the calls now, which it does
-    ///         unless the message is past its deadline. False if the decoder accepts the message
-    ///         but its calls wait for a later call to the Receiver Hub. The Receiver Hub then logs
-    ///         the delivery as `Pending`, or as `Expired` if the message is past its deadline.
+    ///         unless the message is already consumed or past its deadline. False if the decoder
+    ///         accepts the message but its calls wait for a later call to the Receiver Hub. The
+    ///         Receiver Hub then logs the delivery as `Pending`, or as `AlreadyConsumed` or
+    ///         `Expired` if either applies.
     function decode(address caller, bytes calldata data)
         external
         returns (bytes memory multichainMessage, bool ready);

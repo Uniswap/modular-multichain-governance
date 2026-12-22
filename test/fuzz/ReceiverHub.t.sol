@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 pragma solidity ^0.8.37;
 
-import {Test} from "lib/forge-std/src/Test.sol";
+import {Test, Vm} from "lib/forge-std/src/Test.sol";
 import {ReceiverHub} from "src/ReceiverHub.sol";
 import {IReceiverHub} from "src/interfaces/IReceiverHub.sol";
 import {Call} from "src/types/Call.sol";
@@ -14,6 +14,8 @@ contract ReceiverHubFuzzTest is Test {
     address internal admin = vm.addr(100);
     address internal relayer = vm.addr(101);
     bytes4 internal constant DECODER_SELECTOR = 0x11223344;
+    bytes4 internal constant OTHER_SELECTOR = 0xdeadbeef;
+    uint256 internal constant MESSAGE_COUNT = 4;
     bytes4 internal constant ERC165_INTERFACE_ID = 0x01ffc9a7;
 
     // Shorter than a selector, so `MockTarget` always records the call in its `fallback`.
@@ -103,7 +105,8 @@ contract ReceiverHubFuzzTest is Test {
         uint256 callCount
     ) public {
         vm.assume(
-            selector != IReceiverHub.decoders.selector
+            selector != IReceiverHub.decoders.selector && selector != IReceiverHub.consumed.selector
+                && selector != IReceiverHub.withdraw.selector
                 && selector != IReceiverHub.supportsInterface.selector
                 && selector != IReceiverHub.setDecoder.selector
                 && selector != IReceiverHub.setSupportsInterface.selector
@@ -137,6 +140,7 @@ contract ReceiverHubFuzzTest is Test {
             keccak256(
                 abi.encode(
                     MultichainMessage({
+                        messageId: 0,
                         receiverHub: address(receiverHub),
                         deadline: type(uint256).max,
                         action: MultichainAction({chainId: block.chainid, calls: calls})
@@ -178,6 +182,7 @@ contract ReceiverHubFuzzTest is Test {
         calls[0] = Call({target: address(target), value: 0, data: CALL_DATA});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
+                messageId: 0,
                 receiverHub: address(receiverHub),
                 deadline: deadline,
                 action: MultichainAction({chainId: block.chainid, calls: calls})
@@ -220,6 +225,7 @@ contract ReceiverHubFuzzTest is Test {
         calls[0] = Call({target: address(target), value: 0, data: CALL_DATA});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
+                messageId: 0,
                 receiverHub: address(receiverHub),
                 deadline: deadline,
                 action: MultichainAction({chainId: block.chainid, calls: calls})
@@ -247,6 +253,57 @@ contract ReceiverHubFuzzTest is Test {
 
         assertTrue(success);
         assertEq(target.callCount(), disposition == IReceiverHub.Disposition.CallsMade ? 1 : 0);
+    }
+
+    function testFuzzFallbackAtMostOnce(
+        uint256 firstMessageId,
+        uint256 callCount,
+        uint256[16] calldata deliveries
+    ) public {
+        firstMessageId = bound(firstMessageId, 0, type(uint256).max - MESSAGE_COUNT);
+        callCount = bound(callCount, 1, 3);
+
+        vm.prank(admin);
+        ReceiverHub receiverHub = new ReceiverHub();
+
+        MockTarget target = new MockTarget();
+        address firstDecoder = address(new MockDecoder());
+        address secondDecoder = address(new MockDecoder());
+
+        vm.prank(admin);
+        receiverHub.setDecoder(DECODER_SELECTOR, firstDecoder);
+
+        vm.prank(admin);
+        receiverHub.setDecoder(OTHER_SELECTOR, secondDecoder);
+
+        bytes[] memory messages =
+            _identicalMessages(address(receiverHub), address(target), firstMessageId, callCount);
+        bool[] memory delivered = new bool[](MESSAGE_COUNT);
+        uint256 deliveredCount;
+
+        for (uint256 i; i < deliveries.length; i++) {
+            uint256 index = deliveries[i] % MESSAGE_COUNT;
+
+            _assertDelivery(
+                receiverHub,
+                (deliveries[i] >> 8) % 2 == 0 ? DECODER_SELECTOR : OTHER_SELECTOR,
+                deliveries[i] >> 16,
+                messages[index],
+                delivered[index]
+                    ? IReceiverHub.Disposition.AlreadyConsumed
+                    : IReceiverHub.Disposition.CallsMade
+            );
+
+            if (!delivered[index]) {
+                delivered[index] = true;
+                deliveredCount += 1;
+            }
+
+            assertEq(target.callCount(), deliveredCount * callCount);
+            for (uint256 j; j < MESSAGE_COUNT; j++) {
+                assertEq(receiverHub.consumed(keccak256(messages[j])), delivered[j]);
+            }
+        }
     }
 
     function testFuzzFallbackDestination(
@@ -281,6 +338,7 @@ contract ReceiverHubFuzzTest is Test {
         decoder.setReturnMultichainMessage(
             abi.encode(
                 MultichainMessage({
+                    messageId: 0,
                     receiverHub: boundReceiverHub,
                     deadline: type(uint256).max,
                     action: MultichainAction({chainId: chainId, calls: calls})
@@ -312,7 +370,8 @@ contract ReceiverHubFuzzTest is Test {
         public
     {
         vm.assume(
-            selector != IReceiverHub.decoders.selector
+            selector != IReceiverHub.decoders.selector && selector != IReceiverHub.consumed.selector
+                && selector != IReceiverHub.withdraw.selector
                 && selector != IReceiverHub.supportsInterface.selector
                 && selector != IReceiverHub.setDecoder.selector
                 && selector != IReceiverHub.setSupportsInterface.selector
@@ -427,5 +486,54 @@ contract ReceiverHubFuzzTest is Test {
             assertEq(address(receiverHub).balance, balance);
             assertEq(recipient.balance, recipientBalanceBefore);
         }
+    }
+
+    function _identicalMessages(
+        address receiverHub,
+        address target,
+        uint256 firstMessageId,
+        uint256 callCount
+    ) internal view returns (bytes[] memory messages) {
+        Call[] memory calls = new Call[](callCount);
+        for (uint256 i; i < callCount; i++) {
+            calls[i] = Call({target: target, value: 0, data: CALL_DATA});
+        }
+
+        messages = new bytes[](MESSAGE_COUNT);
+        for (uint256 i; i < MESSAGE_COUNT; i++) {
+            messages[i] = abi.encode(
+                MultichainMessage({
+                    messageId: firstMessageId + i,
+                    receiverHub: receiverHub,
+                    deadline: type(uint256).max,
+                    action: MultichainAction({chainId: block.chainid, calls: calls})
+                })
+            );
+        }
+    }
+
+    function _assertDelivery(
+        ReceiverHub receiverHub,
+        bytes4 selector,
+        uint256 callerSeed,
+        bytes memory multichainMessage,
+        IReceiverHub.Disposition disposition
+    ) internal {
+        MockDecoder(receiverHub.decoders(selector)).setReturnMultichainMessage(multichainMessage);
+
+        address caller = vm.addr(bound(callerSeed, 1, 1000));
+
+        vm.recordLogs();
+
+        vm.prank(caller);
+        (bool success,) = address(receiverHub).call(abi.encodePacked(selector));
+
+        assertTrue(success);
+
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+
+        assertEq(logs.length, 1);
+        assertEq(logs[0].topics[2], keccak256(multichainMessage));
+        assertEq(logs[0].topics[3], bytes32(uint256(disposition)));
     }
 }

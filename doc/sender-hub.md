@@ -32,8 +32,9 @@ messages expire before the bridges deliver them. The maximum keeps
 
 1. Looks up the encoder for `action.chainId`, and reverts with `EncoderNotSet` if there is none.
 2. Looks up `receiverHubs[chainId]`, and reverts with `ReceiverHubNotSet` if there is none.
-3. Encodes the action once as a `MultichainMessage` that adds `receiverHubs[chainId]` and a
-   `deadline` of `block.timestamp + messageTimeout` to it, and sums the values of its calls.
+3. Encodes the action once as a `MultichainMessage` that adds a `messageId`,
+   `receiverHubs[chainId]` and a `deadline` of `block.timestamp + messageTimeout` to it, and sums
+   the values of its calls.
 4. Calls `encoder.encode(chainId, receiverHubs[chainId], value, multichainMessage)`, which returns a
    list of `Call`s (`target`, `value`, `data`) addressed to the bridge. Encoders carry the message
    without reading the calls.
@@ -44,10 +45,19 @@ messages expire before the bridges deliver them. The maximum keeps
 The hub makes the bridge calls itself instead of leaving them to the encoder, so the sender every
 bridge records is the `SenderHub`. That is the address the decoders on the remote chains check.
 
-The `deadline` also serves as a nonce. Two actions with the same chain ID and calls get different
-deadlines, and so different message hashes, with two exceptions. They share a message hash if they
-are sent in the same block, such as in one `sendMultichainActions` call. They also share one if the
-owner decreases `messageTimeout` between the two sends by exactly the time between them.
+Every message a hub sends has a different `messageHash`, even if two messages carry the same calls
+to the same chain in the same block. The `ReceiverHub` relies on this to make the calls of each
+message at most once. The `messageId` makes the hash unique. The hub takes it from `nextMessageId`,
+which starts at zero and which the hub increases by one for each message, whatever its chain.
+
+A replacement `SenderHub` starts again at message ID zero. One of its messages shares a hash with a
+message of the hub it replaced only if both have the same `messageId`, `ReceiverHub`, chain and
+calls, and the same `deadline` to the second. The `ReceiverHub` would then make those calls once,
+not twice.
+
+A message has one `messageId` and one `messageHash` however many bridge calls send it. The
+`messageId` does not order messages: the `ReceiverHub` makes their calls in whatever order the
+messages arrive.
 
 ## Withdrawing
 

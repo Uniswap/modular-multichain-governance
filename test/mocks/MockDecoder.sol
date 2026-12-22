@@ -65,6 +65,7 @@ contract MockDecoder is IDecoder {
 
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
+                messageId: 0,
                 receiverHub: msg.sender,
                 deadline: type(uint256).max,
                 action: MultichainAction({

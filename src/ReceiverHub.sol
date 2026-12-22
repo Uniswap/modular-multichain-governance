@@ -17,6 +17,9 @@ contract ReceiverHub is Owned(msg.sender), IReceiverHub {
     /// @inheritdoc IReceiverHub
     mapping(bytes4 interfaceId => bool) public supportsInterface;
 
+    /// @inheritdoc IReceiverHub
+    mapping(bytes32 messageHash => bool) public consumed;
+
     constructor() {
         // Declare ERC-165. Bridges that ask the receiver through ERC-165, such as CCIP, skip a
         // receiver that does not declare it.
@@ -58,9 +61,14 @@ contract ReceiverHub is Owned(msg.sender), IReceiverHub {
         require(decoded.action.chainId == block.chainid, NotToThisChain(decoded.action.chainId));
         require(decoded.receiverHub == address(this), NotToReceiverHub(decoded.receiverHub));
 
+        bytes32 messageHash = keccak256(multichainMessage);
         Disposition disposition;
 
-        if (block.timestamp > decoded.deadline) {
+        if (consumed[messageHash]) {
+            // Succeed without making the calls again, so a delivery through another bridge closes
+            // and any call value it carries reaches this hub.
+            disposition = Disposition.AlreadyConsumed;
+        } else if (block.timestamp > decoded.deadline) {
             // Succeed without making the calls once the message is past its deadline, so any call
             // value reaches this hub instead of staying in the bridge.
             disposition = Disposition.Expired;
@@ -73,6 +81,10 @@ contract ReceiverHub is Owned(msg.sender), IReceiverHub {
         }
 
         if (disposition == Disposition.CallsMade) {
+            // Consume the message before making its calls, so a call that delivers it again cannot
+            // repeat them. A call that fails reverts this too, so the message can be retried.
+            consumed[messageHash] = true;
+
             Call[] memory calls = decoded.action.calls;
 
             for (uint256 i; i < calls.length; i++) {
@@ -86,9 +98,7 @@ contract ReceiverHub is Owned(msg.sender), IReceiverHub {
             }
         }
 
-        emit MultichainMessageReceived(
-            msg.sig, keccak256(multichainMessage), disposition, msg.sender, decoder
-        );
+        emit MultichainMessageReceived(msg.sig, messageHash, disposition, msg.sender, decoder);
     }
 
     /// @inheritdoc IReceiverHub

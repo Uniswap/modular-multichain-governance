@@ -27,6 +27,7 @@ struct MultichainAction {
 }
 
 struct MultichainMessage {
+    uint256 messageId;
     address receiverHub;
     uint256 deadline;
     MultichainAction action;
@@ -70,7 +71,8 @@ that module's own `CCIPError`, `WormholeError` or `FxError`.
 - **Encoders price the message.** A bridge call's value covers fees, gas and the Ether the action
   carries.
 - **Fail on Ethereum.** Encoders revert on what the bridge would drop or cannot carry.
-- **Stateless by default.** Only `WormholeDecoder` holds state, for replay protection.
+- **Stateless by default.** Only `WormholeDecoder` holds state, to reject a second relay of the
+  same Verifiable Message. The `ReceiverHub` keeps a message's calls from being repeated.
 - **One action is one message.** Its calls run in order and atomically. Ordering between messages
   and retries are left to the bridge.
 - **Decoders are immutable.** Encoders have an owner only where routing or gas needs setting.

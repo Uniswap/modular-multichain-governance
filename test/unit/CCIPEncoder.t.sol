@@ -114,6 +114,7 @@ contract CCIPEncoderTest is Test {
         calls[0] = Call({target: callTargetA, value: 0, data: CALL_DATA});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
+                messageId: 0,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
                 action: MultichainAction({chainId: CHAIN_ID, calls: calls})
@@ -169,6 +170,7 @@ contract CCIPEncoderTest is Test {
         calls[0] = Call({target: callTargetA, value: 1, data: CALL_DATA});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
+                messageId: 0,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
                 action: MultichainAction({chainId: CHAIN_ID, calls: calls})
@@ -189,6 +191,7 @@ contract CCIPEncoderTest is Test {
         calls[0] = Call({target: callTargetA, value: 1, data: CALL_DATA});
         bytes memory valueBearing = abi.encode(
             MultichainMessage({
+                messageId: 0,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
                 action: MultichainAction({chainId: CHAIN_ID, calls: calls})
@@ -204,6 +207,7 @@ contract CCIPEncoderTest is Test {
 
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
+                messageId: 0,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
                 action: MultichainAction({chainId: CHAIN_ID, calls: new Call[](0)})
@@ -232,6 +236,7 @@ contract CCIPEncoderTest is Test {
 
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
+                messageId: 0,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
                 action: MultichainAction({chainId: CHAIN_ID, calls: new Call[](0)})
@@ -265,6 +270,7 @@ contract CCIPEncoderTest is Test {
         calls[2] = Call({target: callTargetC, value: 0, data: ""});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
+                messageId: 0,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
                 action: MultichainAction({chainId: CHAIN_ID, calls: calls})
@@ -294,6 +300,7 @@ contract CCIPEncoderTest is Test {
 
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
+                messageId: 0,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
                 action: MultichainAction({chainId: CHAIN_ID, calls: new Call[](0)})
@@ -313,6 +320,7 @@ contract CCIPEncoderTest is Test {
 
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
+                messageId: 0,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
                 action: MultichainAction({chainId: CHAIN_ID, calls: new Call[](0)})
@@ -332,6 +340,7 @@ contract CCIPEncoderTest is Test {
 
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
+                messageId: 0,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
                 action: MultichainAction({chainId: CHAIN_ID, calls: new Call[](0)})
@@ -353,6 +362,7 @@ contract CCIPEncoderTest is Test {
 
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
+                messageId: 0,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
                 action: MultichainAction({chainId: CHAIN_ID, calls: new Call[](0)})
@@ -368,6 +378,7 @@ contract CCIPEncoderTest is Test {
     function testEstimateGas() public view {
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
+                messageId: 0,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
                 action: MultichainAction({chainId: CHAIN_ID, calls: new Call[](0)})

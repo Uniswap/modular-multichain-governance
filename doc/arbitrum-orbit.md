@@ -83,8 +83,8 @@ Before any message is sent, the `ReceiverHub` needs `setDecoder(0x33e52535, deco
 | Left for `data`                                                        | `117_676` |
 | The `arbitrumCall` selector                                            |       `4` |
 | Offset and length of the `multichainMessage` argument                  |      `64` |
-| ABI encoding of a `MultichainMessage` of one call, before its calldata |     `384` |
-| Most calldata a single call can carry, padded to 32 byte words         | `117_216` |
+| ABI encoding of a `MultichainMessage` of one call, before its calldata |     `416` |
+| Most calldata a single call can carry, padded to 32 byte words         | `117_184` |
 | Total message limit (`Inbox.maxDataSize`)                              | `117_964` |
 
 For an oversized message the `Inbox` reverts with `DataTooLarge`, which reverts the whole
@@ -147,9 +147,9 @@ every unit of `gasLimit`, and the gas the call did not use.
 ### Value
 
 The encoder sets `l2CallValue` to the sum of the calls' values and adds it to the value of the
-bridge call. On L2 the value arrives with the call to the `ReceiverHub`. If the message is at or
-before its `deadline`, the hub passes each call its own value and keeps none. If the message is past
-its `deadline`, the hub makes no calls and keeps all of the value.
+bridge call. On L2 the value arrives with the call to the `ReceiverHub`. If the hub makes
+the calls, it passes each call its own value and keeps none. If the message is past its `deadline`
+or already consumed, the hub makes no calls and keeps all of the value.
 
 While a ticket is live after a failed attempt, its call value is held in the ticket's escrow, not
 on the `ReceiverHub` and not on the `SenderHub`'s alias. If the ticket is canceled or expires, the

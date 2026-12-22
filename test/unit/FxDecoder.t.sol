@@ -45,6 +45,7 @@ contract FxDecoderTest is Test {
         calls[0] = Call({target: callTargetA, value: FIRST_VALUE, data: CALL_DATA});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
+                messageId: 0,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
                 action: MultichainAction({chainId: block.chainid, calls: calls})
@@ -77,6 +78,7 @@ contract FxDecoderTest is Test {
     function testDecodeCallerNotReceiverHub() public {
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
+                messageId: 0,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
                 action: MultichainAction({chainId: block.chainid, calls: new Call[](0)})
@@ -96,6 +98,7 @@ contract FxDecoderTest is Test {
     function testDecodeInvalidReceiverHubCaller() public {
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
+                messageId: 0,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
                 action: MultichainAction({chainId: block.chainid, calls: new Call[](0)})
@@ -115,6 +118,7 @@ contract FxDecoderTest is Test {
     function testDecodeNotFromSenderHub() public {
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
+                messageId: 0,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
                 action: MultichainAction({chainId: block.chainid, calls: new Call[](0)})
@@ -154,6 +158,7 @@ contract FxDecoderTest is Test {
     function testDecodeInvalidSelector() public {
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
+                messageId: 0,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
                 action: MultichainAction({chainId: block.chainid, calls: new Call[](0)})
@@ -172,6 +177,7 @@ contract FxDecoderTest is Test {
         calls[0] = Call({target: callTargetA, value: 0, data: CALL_DATA});
         bytes memory multichainMessage = abi.encode(
             MultichainMessage({
+                messageId: 0,
                 receiverHub: receiverHub,
                 deadline: block.timestamp,
                 action: MultichainAction({chainId: block.chainid, calls: calls})
