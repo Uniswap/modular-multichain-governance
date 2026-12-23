@@ -193,10 +193,10 @@ leaves its value on the `ReceiverHub`, whichever bridge carried it.
 
 ### Refunds
 
-No bridge refunds Ether to Ethereum. Only Arbitrum Orbit refunds at all, on L2, to the refund
-addresses the `InboxEncoder` names. Both are the `Timelock`, which the `Inbox` aliases.
+No bridge refunds Ether on Ethereum. Arbitrum Orbit is the only one that refunds, and it does so on
+L2, to the Timelock's alias.
 
-| Bridge         | Unused fee or gas          | Call value of a message that does not run                   |
+| Bridge         | Unused fee or gas          | Call value if delivery fails                                |
 | -------------- | -------------------------- | ----------------------------------------------------------- |
 | CCIP           | Not refunded               | -                                                           |
 | Wormhole       | None, the fee is exact     | -                                                           |
@@ -213,8 +213,8 @@ Ether also stays on the hubs, whichever bridge carries the message:
   consumed stays on the `ReceiverHub` until `withdraw(recipient)`. See
   [Ether](./receiver-hub.md#ether).
 
-> Note: Only the `Timelock` can move what is refunded to its alias, by sending a ticket through the
-> `Inbox` itself. A ticket sent through the `SenderHub` comes from the `SenderHub`'s alias.
+> Note: To recover Ether refunded to its alias, the Timelock must call the Inbox directly. The
+> `SenderHub` cannot do it, because its tickets come from a different alias.
 
 ### Sequencing
 

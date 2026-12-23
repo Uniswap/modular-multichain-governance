@@ -22,12 +22,25 @@ contract InboxEncoder is Owned(msg.sender), IEncoder {
     event SetInbox(uint256 indexed chainId, address indexed inbox);
 
     /// @notice Largest ticket, in bytes, that an Inbox on Ethereum takes.
-    /// @dev The Inbox reverts on a larger one. An Inbox set to take less still reverts by itself.
+    /// @dev The Inbox's `maxDataSize`, 90% of the 131,072 bytes Ethereum's nodes take in one
+    ///      transaction. The Inbox reverts on a larger ticket. An Inbox set to take less still
+    ///      reverts by itself.
+    /// @dev A ticket is the Inbox's header, then the ticket's data, unpadded. The data is the
+    ///      `arbitrumCall` to the Receiver Hub.
+    ///
+    ///      | part of ticket          |   bytes |
+    ///      | ----------------------- | ------: |
+    ///      | header                  |     288 |
+    ///      | `arbitrumCall` selector |       4 |
+    ///      | message offset          |      32 |
+    ///      | message length          |      32 |
+    ///      | max message size        | 117,600 |
+    ///      | largest ticket          | 117,956 |
+    ///
     uint256 public constant MAX_DATA_SIZE = 117_964;
 
-    /// @dev Bytes around a message padded to a whole number of words. The Inbox puts nine words in
-    ///      front of the ticket's data, which is the `arbitrumCall` selector and the offset and
-    ///      length of the message.
+    /// @dev Bytes of a ticket around the padded message: the header, the `arbitrumCall` selector,
+    ///      and the offset and length of the message. See `MAX_DATA_SIZE`.
     uint256 internal constant TICKET_OVERHEAD = 356;
 
     /// @notice Governance-owned timelock.

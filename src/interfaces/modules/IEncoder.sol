@@ -9,11 +9,9 @@ interface IEncoder {
     error InvalidCallValue();
 
     /// @notice Thrown when a bridge is not set.
-    /// @dev This handles the case where a bridge address is not set on an encoder.
     error BridgeNotSet();
 
     /// @notice Thrown when the message is larger than the bridge carries.
-    /// @dev This handles the case where a bridge limits the size of a message.
     error MessageTooLarge();
 
     /// @notice Encodes a multichain message into bridge calls for SenderHub to make.
