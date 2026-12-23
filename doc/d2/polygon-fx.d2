@@ -1,0 +1,85 @@
+vars: {
+    d2-config: {
+        layout-engine: elk
+    }
+}
+direction: right
+grid-columns: 1
+grid-gap: 80
+
+style: {
+    fill: "#202020"
+}
+
+*.style: {
+    stroke: "#f50db4"
+    fill: "#303030"
+    font-color: "#f0f0f0"
+    border-radius: 4
+}
+
+*.*.style: {
+    stroke: "#f50db4"
+    fill: "#303030"
+    font-color: "#f0f0f0"
+}
+
+(** -> **)[*].style {
+    stroke: "#f50db4"
+    font-color: "#f0f0f0"
+    animated: true
+}
+(** <- **)[*].style {
+    stroke: "#f50db4"
+    font-color: "#f0f0f0"
+    animated: true
+}
+
+
+Ethereum: {
+    direction: right
+    label.near: top-left
+    style: {
+        stroke: "#303030"
+    }
+
+    Timelock.style.border-radius: 999
+    SenderHub
+    FxEncoder.shape: parallelogram
+    FxRoot
+    StateSender
+
+    Timelock -> SenderHub: sendMultichainActions
+    SenderHub -> FxEncoder: encode
+    SenderHub <- FxEncoder
+    SenderHub -> FxRoot: sendMessageToChild
+    FxRoot -> StateSender: syncState
+}
+
+Polygon: {
+    direction: right
+    label.near: top-left
+    style: {
+        stroke: "#303030"
+    }
+
+    Validators: Validators (Bor) {
+        style.border-radius: 999
+    }
+    StateReceiver
+    FxChild
+    ReceiverHub
+    FxDecoder.shape: parallelogram
+    Targets.style.border-radius: 999
+
+    Validators -> StateReceiver: commitState
+    StateReceiver -> FxChild: onStateReceive
+    FxChild -> ReceiverHub: processMessageFromRoot
+    ReceiverHub -> FxDecoder: decode
+    ReceiverHub <- FxDecoder
+    ReceiverHub -> Targets: calls
+}
+
+Ethereum.StateSender -> Polygon.StateReceiver: state sync {
+    style.stroke: "#007d9f"
+}
