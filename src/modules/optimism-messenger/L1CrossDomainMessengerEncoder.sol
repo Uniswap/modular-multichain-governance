@@ -25,6 +25,16 @@ contract L1CrossDomainMessengerEncoder is Owned(msg.sender), IEncoder {
     /// @param messenger Chain's L1CrossDomainMessenger.
     event SetMessenger(uint256 indexed chainId, address indexed messenger);
 
+    /// @notice Largest deposit data, in bytes, that an OptimismPortal2 takes.
+    /// @dev The portal reverts on a larger one.
+    uint256 public constant MAX_DEPOSIT_DATA_SIZE = 120_000;
+
+    /// @dev Bytes around a message padded to a whole number of words. The deposit's data is the
+    ///      messenger's `relayMessage` call, 228 bytes before its `message`, which is the
+    ///      `crossDomainMessengerCall` selector and the offset and length of the message, padded
+    ///      to three words.
+    uint256 internal constant DEPOSIT_OVERHEAD = 324;
+
     /// @notice Least gas the Receiver Hub is called with on the remote chain.
     /// @dev The messenger buys this much gas and its own overhead on top. A message that needs
     ///      more fails on the remote chain and can be relayed again with more gas.
@@ -54,6 +64,8 @@ contract L1CrossDomainMessengerEncoder is Owned(msg.sender), IEncoder {
     /// @dev The L1CrossDomainMessenger is unique to each OP Stack chain.
     /// @dev The value is the sum of all call values, the messenger forwards all of it.
     /// @dev The data is the message behind a `crossDomainMessengerCall` function selector.
+    /// @dev The deposit the messenger makes of the message MUST NOT be larger than
+    ///      `MAX_DEPOSIT_DATA_SIZE`.
     /// @param chainId OP Stack chain the message targets.
     /// @param receiverHub Receiver Hub on the remote chain.
     /// @param value Sum of the values of the calls in the message.
@@ -68,6 +80,11 @@ contract L1CrossDomainMessengerEncoder is Owned(msg.sender), IEncoder {
         address messenger = messengers[chainId];
 
         require(messenger != address(0x00), BridgeNotSet());
+
+        // Round the message up to whole words, as the deposit's data pads it.
+        // forge-lint: disable-next-line(divide-before-multiply)
+        uint256 paddedLength = ((multichainMessage.length + 31) / 32) * 32;
+        require(DEPOSIT_OVERHEAD + paddedLength <= MAX_DEPOSIT_DATA_SIZE, MessageTooLarge());
 
         Call[] memory bridgeCalls = new Call[](1);
 

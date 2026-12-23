@@ -19,6 +19,7 @@ Modules must encapsulate the following:
 - [Routing](#routing)
 - [Fees](#fees)
 - [Value](#value)
+- [Refunds](#refunds)
 - [Sequencing](#sequencing)
 - [Replay Protection](#replay-protection)
 - [Expiry](#expiry)
@@ -31,7 +32,9 @@ Modules must encapsulate the following:
 ## Bridges
 
 Arbitrum Orbit, OP Stack (Optimism), and Polygon Fx are native bridges for their respective layer 2
-chains. Wormhole and CCIP are attestation bridges using offchain signatures of 
+chains. Wormhole and CCIP are attestation bridges using offchain signatures from nodes in their own
+networks, which allows sending messages across unlinked chains, such as layer 1's to other layer
+1's.
 
 | Bridge                                | Module                            |
 | ------------------------------------- | --------------------------------- |
@@ -72,7 +75,7 @@ call from the sending chain's bridge.
 | Polygon Fx     | `processMessageFromRoot(stateId, rootMessageSender, data)` |
 
 Since some bridged messages have no intrinsic selector, we encapsulate those messages with its own
-selector defined in the respective `Enocder`/`Decoder` pair. Pattern is `<bridgeName>Call()`.
+selector defined in the respective `Encoder`/`Decoder` pair. Pattern is `<bridgeName>Call()`.
 
 
 ### Size limits
@@ -87,12 +90,16 @@ attestor signatures for attestation bridges.
 | Wormhole       | none          | -                | -               |
 | Arbitrum Orbit | `117_964`     | `288`            | Reverts         |
 | OP Stack       | `120_000`     | `228`            | Reverts         |
-| Fx             | `30_000`      | `128`            | Data emptied    |
+| Polygon Fx     | `30_000`      | `128`            | Data emptied    |
 
 Uniquely, Polygon's Fx system does not revert on overflow. The message is delivered with its data
 emptied, not truncated, and the action cannot be recovered.
 
-Encoders implement upstream checks to avoid this inconsistent behavior.
+Every `Encoder` reverts on a message its bridge would not carry, so an oversized message never
+leaves Ethereum. The Arbitrum Orbit, OP Stack and Polygon Fx encoders check the size against a
+constant and revert with `MessageTooLarge`. The CCIP encoder has no constant, since CCIP sets the
+limit per lane: the `Router`'s `getFee`, which the encoder calls for the fee, guards the size and
+reverts with the `Router`'s own `MessageTooLarge`.
 
 ### Authentication
 
@@ -127,9 +134,11 @@ abstracted away.
 | OP Stack       | EIP-155          | Intrinsic              |
 | Polygon Fx     | EIP-155          | Intrinsic              |
 
-Every multichain message is bound to an EIP-155 chain ID and a `ReceiverHub`, and the `ReceiverHub`
-reverts on a message bound elsewhere, whichever bridge carried it. A bridge that does not address
-its messages, such as Wormhole, needs no routing of its own.
+The `Encoder` only picks the route. The `ReceiverHub` checks that a message arrived where it was
+sent: every multichain message is bound to an EIP-155 chain ID and a `ReceiverHub`, and the
+`ReceiverHub` reverts on a message bound to another chain or another hub, whichever bridge and
+`Decoder` carried it. A bridge that does not address its messages, such as Wormhole, needs no
+routing of its own.
 
 > Note: Wormhole has its own chain identifiers. The destination uses EIP-155 like every other
 > bridge, and the `WormholeDecoder` uses Wormhole's identifier only to check that a message was
@@ -151,7 +160,7 @@ also vary.
 
 | Bridge         | Protocol Fee | Gas Payer                | Protocol Paid On | Gas Paid On  | Excess Gas To    |
 | -------------- | ------------ | ------------------------ | ---------------- | ------------ | ---------------- |
-| CCIP           | -            | `Timelock`               | -                | L1 send      | `SenderHub`      |
+| CCIP           | -            | `Timelock`               | -                | L1 send      | -                |
 | Wormhole       | `messageFee` | Relayer (permissionless) | L1 send          | L2 execution | -                |
 | Arbitrum Orbit | -            | `Timelock`               | -                | L1 send      | `Timelock` alias |
 | OP Stack       | -            | Proposal executor        | -                | L1 send      | -                |
@@ -182,6 +191,31 @@ leaves its value on the `ReceiverHub`, whichever bridge carried it.
 
 > See [Expiry](#expiry) for more about expiry semantics.
 
+### Refunds
+
+No bridge refunds Ether on Ethereum. Arbitrum Orbit is the only one that refunds, and it does so on
+L2, to the Timelock's alias.
+
+| Bridge         | Unused fee or gas          | Call value if delivery fails                                |
+| -------------- | -------------------------- | ----------------------------------------------------------- |
+| CCIP           | Not refunded               | -                                                           |
+| Wormhole       | None, the fee is exact     | -                                                           |
+| Arbitrum Orbit | `Timelock` alias           | `Timelock` alias, when the ticket expires or is canceled    |
+| OP Stack       | Not refunded               | Held by the `L2CrossDomainMessenger` until a retry succeeds |
+| Polygon Fx     | None, nothing is paid      | -                                                           |
+
+Ether also stays on the hubs, whichever bridge carries the message:
+
+- **`SenderHub`.** Ether sent with `sendMultichainActions` beyond what the bridge calls take stays
+  on the `SenderHub`, where it pays toward later sends until the owner calls `withdraw`. See
+  [Withdrawing](./sender-hub.md#withdrawing).
+- **`ReceiverHub`.** The call value delivered with a message that is past its `deadline` or already
+  consumed stays on the `ReceiverHub` until `withdraw(recipient)`. See
+  [Ether](./receiver-hub.md#ether).
+
+> Note: To recover Ether refunded to its alias, the Timelock must call the Inbox directly. The
+> `SenderHub` cannot do it, because its tickets come from a different alias.
+
 ### Sequencing
 
 Some chains intrinsically sequence actions, while others require the user to constrain this
@@ -207,7 +241,7 @@ bridge's own protection covers only that bridge's deliveries. The `ReceiverHub` 
 each message at most once, whichever bridges deliver it. See
 [Consumption](./receiver-hub.md#consumption).
 
-| Bridge         | Relay Protection         |
+| Bridge         | Replay Protection        |
 | -------------- | ------------------------ |
 | CCIP           | Yes, on message hash     |
 | Wormhole       | No                       |

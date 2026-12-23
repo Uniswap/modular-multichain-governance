@@ -5,7 +5,6 @@ import {Test} from "lib/forge-std/src/Test.sol";
 import {IFxRoot} from "src/interfaces/bridges/IFxRoot.sol";
 import {IEncoder} from "src/interfaces/modules/IEncoder.sol";
 import {FxEncoder} from "src/modules/fx/FxEncoder.sol";
-import {FxError} from "src/modules/fx/FxError.sol";
 import {Call} from "src/types/Call.sol";
 import {MultichainAction} from "src/types/MultichainAction.sol";
 import {MultichainMessages} from "test/utils/MultichainMessages.sol";
@@ -190,7 +189,7 @@ contract FxEncoderTest is Test {
         assertEq(stateSync.length, EMPTY_CALL_STATE_SYNC_SIZE + MAX_CALL_DATA_LENGTH + 32);
         assertGt(stateSync.length, MAX_STATE_SYNC_SIZE);
 
-        vm.expectRevert(FxError.StateSyncTooLarge.selector);
+        vm.expectRevert(IEncoder.MessageTooLarge.selector);
         encoder.encode(CHAIN_ID, receiverHub, 0, multichainMessage);
     }
 
@@ -232,7 +231,7 @@ contract FxEncoderTest is Test {
         assertGt(stateSync.length, MAX_STATE_SYNC_SIZE);
         assertLe(STATE_SYNC_OVERHEAD + multichainMessage.length, MAX_STATE_SYNC_SIZE);
 
-        vm.expectRevert(FxError.StateSyncTooLarge.selector);
+        vm.expectRevert(IEncoder.MessageTooLarge.selector);
         encoder.encode(CHAIN_ID, receiverHub, 0, multichainMessage);
     }
 
@@ -276,7 +275,7 @@ contract FxEncoderTest is Test {
 
         assertGt(stateSync.length, MAX_STATE_SYNC_SIZE);
 
-        vm.expectRevert(FxError.StateSyncTooLarge.selector);
+        vm.expectRevert(IEncoder.MessageTooLarge.selector);
         encoder.encode(CHAIN_ID, receiverHub, 0, multichainMessage);
     }
 

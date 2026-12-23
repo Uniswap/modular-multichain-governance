@@ -19,7 +19,8 @@ them, and each chain has its own `L1CrossDomainMessengerDecoder`. Both are in
 **Sending.** `L1CrossDomainMessengerEncoder.encode` looks up the chain's `L1CrossDomainMessenger`
 and returns one bridge call: `sendMessage(target, message, minGasLimit)` on it, built as below. The
 `SenderHub` makes that call, so it is the sender the messenger records. `encode` reverts with
-`BridgeNotSet` if the chain ID has no messenger.
+`BridgeNotSet` if the chain ID has no messenger, and with `MessageTooLarge` if the deposit's data
+would be over the [size limit](#size-limits).
 
 | Argument      | Value                                                                |
 | ------------- | -------------------------------------------------------------------- |
@@ -55,7 +56,7 @@ does about it. The sections below add only what the table cannot hold.
 | Topic              | OP Stack                                | Module                                             |
 | ------------------ | --------------------------------------- | -------------------------------------------------- |
 | Encoding Mechanism | `sendMessage` in, `message` as is out   | Encoder adds a selector, decoder strips it         |
-| Size limits        | `120_000` bytes, `228` of them overhead | No check, the portal reverts                       |
+| Size limits        | `120_000` bytes, `228` of them overhead | Encoder reverts with `MessageTooLarge`             |
 | Authentication     | L2 messenger calls, names the L1 sender | Decoder checks caller and sender                   |
 | Routing            | One `L1CrossDomainMessenger` per chain  | Encoder maps EIP-155 chain ID's to messengers      |
 | Fees               | No fee in Ether, L2 gas paid in L1 gas  | Encoder sets `minGasLimit`, adds no value for fees |
@@ -93,8 +94,13 @@ The limit is the portal's, on the data of the deposit, which is the whole `relay
 Everything after the first `228` bytes is padded to 32 byte words, so the last `28` bytes under the
 limit cannot be used.
 
-For an oversized message the portal reverts with `OptimismPortal_CalldataTooLarge`, which reverts
-the whole `sendMultichainActions` batch. Nothing is truncated.
+The encoder reverts with `MessageTooLarge` if the deposit's data would be over
+`MAX_DEPOSIT_DATA_SIZE`, `120_000` bytes, which reverts the whole `sendMultichainActions` batch. It
+counts `324` bytes around the message, the first three rows above, and the message padded to 32
+byte words.
+
+`MAX_DEPOSIT_DATA_SIZE` is a constant on the encoder, the same as the portal's own. The portal
+checks it too and reverts with `OptimismPortal_CalldataTooLarge`. Nothing is truncated.
 
 ### Authentication
 
@@ -142,7 +148,6 @@ called on Optimism's messenger directly, without the hubs.
 - The portal sells at most `20_000_000` L2 gas per L1 block, across every deposit in that block and
   with the messenger's overhead counted. A send that asks for more than is left reverts with
   `OutOfGas`.
-- See [Gas Estimation](./gas-estimation.md) for sizing `minGasLimit`.
 
 > Note: `minGasLimit` is `0` until the owner sets it. The messenger accepts that and buys only its
 > own overhead, which an action of eight calls runs out of in the fork tests. The action is not
@@ -206,7 +211,7 @@ arrive as the data of the `SenderHub`'s `CallFail`.
 
 - The chain has no `ReceiverHub` set on the `SenderHub` (`ReceiverHubNotSet`).
 - The chain ID has no messenger set (`BridgeNotSet`).
-- The deposit's data is over `120_000` bytes (`OptimismPortal_CalldataTooLarge` from the portal).
+- The deposit's data would be over `120_000` bytes (`MessageTooLarge`).
 - The portal has too little L2 gas left to sell in the L1 block (`OutOfGas` from the portal).
 - The `SenderHub` has too little Ether for the call values (`CallFail`).
 

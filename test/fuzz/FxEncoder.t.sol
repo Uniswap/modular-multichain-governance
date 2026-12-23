@@ -5,7 +5,6 @@ import {Test} from "lib/forge-std/src/Test.sol";
 import {IFxRoot} from "src/interfaces/bridges/IFxRoot.sol";
 import {IEncoder} from "src/interfaces/modules/IEncoder.sol";
 import {FxEncoder} from "src/modules/fx/FxEncoder.sol";
-import {FxError} from "src/modules/fx/FxError.sol";
 import {Call} from "src/types/Call.sol";
 import {MultichainAction} from "src/types/MultichainAction.sol";
 import {MultichainMessages} from "test/utils/MultichainMessages.sol";
@@ -79,7 +78,7 @@ contract FxEncoderFuzzTest is Test {
             abi.encode(address(this), fixedReceiverHub, multichainMessage).length;
 
         if (stateSyncSize > MAX_STATE_SYNC_SIZE) {
-            vm.expectRevert(FxError.StateSyncTooLarge.selector);
+            vm.expectRevert(IEncoder.MessageTooLarge.selector);
             encoder.encode(CHAIN_ID, fixedReceiverHub, 0, multichainMessage);
         } else {
             Call[] memory bridgeCalls =
@@ -118,7 +117,7 @@ contract FxEncoderFuzzTest is Test {
         );
 
         if (stateSyncSize > MAX_STATE_SYNC_SIZE) {
-            vm.expectRevert(FxError.StateSyncTooLarge.selector);
+            vm.expectRevert(IEncoder.MessageTooLarge.selector);
             encoder.encode(CHAIN_ID, fixedReceiverHub, 0, multichainMessage);
         } else {
             Call[] memory bridgeCalls =

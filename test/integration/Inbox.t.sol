@@ -8,6 +8,7 @@ import {IReceiverHub} from "src/interfaces/IReceiverHub.sol";
 import {ISenderHub} from "src/interfaces/ISenderHub.sol";
 import {IInbox} from "src/interfaces/bridges/IInbox.sol";
 import {IDecoder} from "src/interfaces/modules/IDecoder.sol";
+import {IEncoder} from "src/interfaces/modules/IEncoder.sol";
 import {IArbitrumCalls} from "src/modules/arbitrum-orbit/IArbitrumCalls.sol";
 import {InboxDecoder} from "src/modules/arbitrum-orbit/InboxDecoder.sol";
 import {InboxEncoder} from "src/modules/arbitrum-orbit/InboxEncoder.sol";
@@ -1013,6 +1014,7 @@ abstract contract InboxIntegrationTest is Test {
         uint256 maxDataSize = IArbitrumInbox(INBOX).maxDataSize();
 
         // Another word of call data would not fit.
+        assertEq(encoder.MAX_DATA_SIZE(), maxDataSize);
         assertLe(TICKET_HEADER_LENGTH + message.length, maxDataSize);
         assertGt(TICKET_HEADER_LENGTH + message.length + 32, maxDataSize);
 
@@ -1069,18 +1071,49 @@ abstract contract InboxIntegrationTest is Test {
         assertGt(TICKET_HEADER_LENGTH + message.length, maxDataSize);
 
         vm.prank(admin);
+        vm.expectRevert(IEncoder.MessageTooLarge.selector);
+        senderHub.sendMultichainActions{value: GAS_VALUE}(actions);
+    }
+
+    function testSendCalldataTooLargeInboxReverts() public {
+        uint256 maxDataSize = IArbitrumInbox(INBOX).maxDataSize();
+
+        Call[] memory calls = new Call[](1);
+        calls[0] =
+            Call({target: address(target), value: 0, data: new bytes(MAX_CALL_DATA_LENGTH + 1)});
+
+        bytes memory message = abi.encodeCall(
+            IArbitrumCalls.arbitrumCall,
+            (MultichainMessages.encode({
+                    messageId: 0,
+                    receiverHub: address(receiverHub),
+                    deadline: deadline,
+                    action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
+                }))
+        );
+
+        vm.deal(address(senderHub), GAS_VALUE);
+
+        // The action `testSendCalldataTooLarge` shows the encoder refusing, sent to the Inbox as
+        // the Sender Hub to show the bridge refuses it too.
+        vm.prank(address(senderHub));
         vm.expectRevert(
             abi.encodeWithSelector(
-                ISenderHub.CallFail.selector,
-                INBOX,
-                abi.encodeWithSelector(
-                    IArbitrumInbox.DataTooLarge.selector,
-                    TICKET_HEADER_LENGTH + message.length,
-                    maxDataSize
-                )
+                IArbitrumInbox.DataTooLarge.selector,
+                TICKET_HEADER_LENGTH + message.length,
+                maxDataSize
             )
         );
-        senderHub.sendMultichainActions{value: GAS_VALUE}(actions);
+        IInbox(INBOX).createRetryableTicket{value: GAS_VALUE}(
+            address(receiverHub),
+            0,
+            MAX_SUBMISSION_COST,
+            TIMELOCK,
+            TIMELOCK,
+            GAS_LIMIT,
+            MAX_FEE_PER_GAS,
+            message
+        );
     }
 }
 

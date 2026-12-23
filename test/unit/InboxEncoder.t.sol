@@ -32,6 +32,25 @@ contract InboxEncoderTest is Test {
     uint256 internal constant MAX_SUBMISSION_COST = 0.01 ether;
     uint256 internal constant GAS_VALUE = (GAS_LIMIT * MAX_FEE_PER_GAS) + MAX_SUBMISSION_COST;
 
+    uint256 internal constant MAX_DATA_SIZE = 117_964;
+
+    // Bytes the Inbox puts in front of a ticket's data, nine words.
+    uint256 internal constant TICKET_HEADER_LENGTH = 288;
+
+    // Bytes around a message padded to a whole number of words: the ticket header, the
+    // `arbitrumCall` selector and the offset and length of the message.
+    uint256 internal constant TICKET_OVERHEAD = 356;
+
+    // Byte length of the ticket for one call without data, and the longest data that keeps the
+    // ticket for one call within the maximum. Past the header and the selector a ticket grows by
+    // whole words, the longest that fits is 117,956 bytes.
+    uint256 internal constant EMPTY_CALL_TICKET_SIZE = 740;
+    uint256 internal constant MAX_CALL_DATA_LENGTH = 117_216;
+
+    // Longest message, in bytes, whose padded ticket fits: 117,956 bytes less the 356 bytes
+    // around it.
+    uint256 internal constant MAX_MESSAGE_LENGTH = 117_600;
+
     uint256 internal constant FIRST_VALUE = 1 ether;
     uint256 internal constant SECOND_VALUE = 2 ether;
     uint256 internal constant THIRD_VALUE = 3 ether;
@@ -53,6 +72,7 @@ contract InboxEncoderTest is Test {
         InboxEncoder fresh = new InboxEncoder(timelock);
 
         assertEq(fresh.TIMELOCK(), timelock);
+        assertEq(fresh.MAX_DATA_SIZE(), MAX_DATA_SIZE);
         assertEq(fresh.owner(), admin);
         assertEq(fresh.gasLimit(), 0);
         assertEq(fresh.maxFeePerGas(), 0);
@@ -510,5 +530,121 @@ contract InboxEncoderTest is Test {
             encoder.encode(OTHER_CHAIN_ID, receiverHub, 0, multichainMessage);
 
         assertEq(bridgeCalls[0].target, otherInbox);
+    }
+
+    function testEncodeDataAtMaximum() public {
+        vm.prank(admin);
+        encoder.setInbox(CHAIN_ID, inbox);
+
+        Call[] memory calls = new Call[](1);
+        calls[0] = Call({target: callTargetA, value: 0, data: new bytes(MAX_CALL_DATA_LENGTH)});
+        bytes memory multichainMessage = MultichainMessages.encode({
+            messageId: 0,
+            receiverHub: receiverHub,
+            deadline: block.timestamp,
+            action: MultichainAction({chainId: CHAIN_ID, calls: calls})
+        });
+
+        bytes memory data = abi.encodeCall(IArbitrumCalls.arbitrumCall, (multichainMessage));
+
+        assertEq(TICKET_HEADER_LENGTH + data.length, EMPTY_CALL_TICKET_SIZE + MAX_CALL_DATA_LENGTH);
+        assertLe(TICKET_HEADER_LENGTH + data.length, MAX_DATA_SIZE);
+        assertGt(TICKET_HEADER_LENGTH + data.length + 32, MAX_DATA_SIZE);
+
+        Call[] memory bridgeCalls = encoder.encode(CHAIN_ID, receiverHub, 0, multichainMessage);
+
+        assertEq(
+            bridgeCalls[0].data,
+            abi.encodeCall(
+                IInbox.createRetryableTicket, (receiverHub, 0, 0, timelock, timelock, 0, 0, data)
+            )
+        );
+    }
+
+    function testEncodeDataTooLarge() public {
+        vm.prank(admin);
+        encoder.setInbox(CHAIN_ID, inbox);
+
+        Call[] memory calls = new Call[](1);
+        calls[0] = Call({target: callTargetA, value: 0, data: new bytes(MAX_CALL_DATA_LENGTH + 1)});
+        bytes memory multichainMessage = MultichainMessages.encode({
+            messageId: 0,
+            receiverHub: receiverHub,
+            deadline: block.timestamp,
+            action: MultichainAction({chainId: CHAIN_ID, calls: calls})
+        });
+
+        bytes memory data = abi.encodeCall(IArbitrumCalls.arbitrumCall, (multichainMessage));
+
+        assertEq(
+            TICKET_HEADER_LENGTH + data.length, EMPTY_CALL_TICKET_SIZE + MAX_CALL_DATA_LENGTH + 32
+        );
+        assertGt(TICKET_HEADER_LENGTH + data.length, MAX_DATA_SIZE);
+
+        vm.expectRevert(IEncoder.MessageTooLarge.selector);
+        encoder.encode(CHAIN_ID, receiverHub, 0, multichainMessage);
+    }
+
+    function testEncodeMessageAtMaximum() public {
+        vm.prank(admin);
+        encoder.setInbox(CHAIN_ID, inbox);
+
+        bytes memory multichainMessage = new bytes(MAX_MESSAGE_LENGTH);
+        bytes memory data = abi.encodeCall(IArbitrumCalls.arbitrumCall, (multichainMessage));
+
+        assertEq(TICKET_HEADER_LENGTH + data.length, TICKET_OVERHEAD + MAX_MESSAGE_LENGTH);
+        assertLe(TICKET_HEADER_LENGTH + data.length, MAX_DATA_SIZE);
+
+        Call[] memory bridgeCalls = encoder.encode(CHAIN_ID, receiverHub, 0, multichainMessage);
+
+        assertEq(
+            bridgeCalls[0].data,
+            abi.encodeCall(
+                IInbox.createRetryableTicket, (receiverHub, 0, 0, timelock, timelock, 0, 0, data)
+            )
+        );
+    }
+
+    function testEncodeUnalignedMessageAtMaximum() public {
+        vm.prank(admin);
+        encoder.setInbox(CHAIN_ID, inbox);
+
+        bytes memory multichainMessage = new bytes(MAX_MESSAGE_LENGTH - 1);
+        bytes memory data = abi.encodeCall(IArbitrumCalls.arbitrumCall, (multichainMessage));
+
+        assertLe(TICKET_HEADER_LENGTH + data.length, MAX_DATA_SIZE);
+
+        Call[] memory bridgeCalls = encoder.encode(CHAIN_ID, receiverHub, 0, multichainMessage);
+
+        assertEq(
+            bridgeCalls[0].data,
+            abi.encodeCall(
+                IInbox.createRetryableTicket, (receiverHub, 0, 0, timelock, timelock, 0, 0, data)
+            )
+        );
+    }
+
+    function testEncodeUnalignedMessageTooLarge() public {
+        vm.prank(admin);
+        encoder.setInbox(CHAIN_ID, inbox);
+
+        bytes memory multichainMessage = new bytes(MAX_MESSAGE_LENGTH + 1);
+        bytes memory data = abi.encodeCall(IArbitrumCalls.arbitrumCall, (multichainMessage));
+
+        // The message alone would fit, the word it is padded to does not.
+        assertGt(TICKET_HEADER_LENGTH + data.length, MAX_DATA_SIZE);
+        assertLe(TICKET_OVERHEAD + multichainMessage.length, MAX_DATA_SIZE);
+
+        vm.expectRevert(IEncoder.MessageTooLarge.selector);
+        encoder.encode(CHAIN_ID, receiverHub, 0, multichainMessage);
+    }
+
+    function testEncodeDataTooLargeCheckOrder() public {
+        bytes memory multichainMessage = new bytes(MAX_MESSAGE_LENGTH + 1);
+
+        assertEq(encoder.inboxes(CHAIN_ID), address(0x00));
+
+        vm.expectRevert(IEncoder.BridgeNotSet.selector);
+        encoder.encode(CHAIN_ID, receiverHub, 0, multichainMessage);
     }
 }

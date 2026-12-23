@@ -41,6 +41,9 @@ contract CCIPEncoder is Owned(msg.sender), IEncoder {
 
     /// @notice Encodes a multichain message for the CCIP Router.
     /// @dev The local CCIP Router is the same for all remote networks.
+    /// @dev The Router's `getFee` guards the size of the message. CCIP sets the limit per lane, so
+    ///      there is no constant to check against here, and `getFee` reverts with the Router's own
+    ///      `MessageTooLarge(uint256,uint256)` rather than `IEncoder.MessageTooLarge()`.
     /// @param chainId Chain the message targets.
     /// @param receiverHub Receiver Hub on the remote chain.
     /// @param value Sum of the values of the calls in the message. MUST be zero.
@@ -66,6 +69,7 @@ contract CCIPEncoder is Owned(msg.sender), IEncoder {
             extraArgs: abi.encodeWithSelector(GENERIC_EXTRA_ARGS_V2, gasLimit, true)
         });
 
+        // Reverts if the message is larger than the lane to the target chain carries.
         uint256 fee = IRouterClient(ROUTER).getFee(targetChainSelector, message);
 
         Call[] memory calls = new Call[](1);

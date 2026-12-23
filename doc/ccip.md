@@ -51,7 +51,7 @@ it. The sections below add only what the table cannot hold.
 | Topic              | CCIP                                     | Module                                            |
 | ------------------ | ---------------------------------------- | ------------------------------------------------- |
 | Encoding Mechanism | `ccipSend` in, `ccipReceive` out         | Encoder wraps the message, decoder unwraps it     |
-| Size limits        | `32_000` bytes, `765` of them overhead   | No check, `getFee` reverts with `MessageTooLarge` |
+| Size limits        | `32_000` bytes, `765` of them overhead   | `encode` reverts, on `getFee`'s `MessageTooLarge` |
 | Authentication     | `Router` calls, message names its sender | Decoder checks caller, source chain and sender    |
 | Routing            | Chain selector passed to `ccipSend`      | Encoder maps EIP-155 chain ID's to selectors      |
 | Fees               | One fee in Ether, paid on L1 send        | Encoder quotes it and sets it as the call value   |
@@ -86,6 +86,10 @@ it needs `setSupportsInterface(0x85572ffb, true)` for `IAny2EVMMessageReceiver`.
 
 For an oversized message `getFee` reverts with `MessageTooLarge`, which reverts the whole
 `sendMultichainActions` batch. Nothing is truncated.
+
+The encoder calls `getFee` inside `encode`, so `encode` itself reverts, with the `Router`'s error.
+It keeps no limit of its own, because CCIP sets the limit per lane and the attestation's size
+follows the committee's threshold.
 
 ### Authentication
 
@@ -147,8 +151,7 @@ and anyone can retry by calling `execute` again with the same message and attest
 
 - A retry that fails again reverts with `NoStateProgressMade`.
 - `gasLimitOverride` can raise the gas for `ccipReceive` but not lower it.
-- `estimateGas` is a placeholder that returns `2_000_000` for every action. See
-  [Gas Estimation](./gas-estimation.md) for sizing one.
+- `estimateGas` is a placeholder that returns `2_000_000` for every action.
 - The failure state does not tell a failed action from a failed verification, and the `OffRamp` logs
   only the start of the revert data: enough to identify which target failed, but not what it
   reverted with.

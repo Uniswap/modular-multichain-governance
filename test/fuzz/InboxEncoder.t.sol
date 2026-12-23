@@ -16,6 +16,13 @@ contract InboxEncoderFuzzTest is Test {
     address internal fixedInbox = vm.addr(103);
     address internal timelock = vm.addr(100);
 
+    uint256 internal constant CHAIN_ID = 42161;
+
+    uint256 internal constant MAX_DATA_SIZE = 117_964;
+
+    // Bytes the Inbox puts in front of a ticket's data, nine words.
+    uint256 internal constant TICKET_HEADER_LENGTH = 288;
+
     function testFuzzSetGasParameters(
         address owner,
         address caller,
@@ -218,5 +225,34 @@ contract InboxEncoderFuzzTest is Test {
 
         vm.expectRevert(IEncoder.BridgeNotSet.selector);
         encoder.encode(chainId, receiverHub, 0, multichainMessage);
+    }
+
+    function testFuzzEncodeUnalignedMessageSize(uint256 messageLength) public {
+        messageLength = bound(messageLength, MAX_DATA_SIZE - 600, MAX_DATA_SIZE);
+
+        vm.prank(admin);
+        InboxEncoder encoder = new InboxEncoder(timelock);
+
+        vm.prank(admin);
+        encoder.setInbox(CHAIN_ID, fixedInbox);
+
+        bytes memory multichainMessage = new bytes(messageLength);
+        bytes memory data = abi.encodeCall(IArbitrumCalls.arbitrumCall, (multichainMessage));
+
+        if (TICKET_HEADER_LENGTH + data.length > MAX_DATA_SIZE) {
+            vm.expectRevert(IEncoder.MessageTooLarge.selector);
+            encoder.encode(CHAIN_ID, fixedReceiverHub, 0, multichainMessage);
+        } else {
+            Call[] memory bridgeCalls =
+                encoder.encode(CHAIN_ID, fixedReceiverHub, 0, multichainMessage);
+
+            assertEq(
+                bridgeCalls[0].data,
+                abi.encodeCall(
+                    IInbox.createRetryableTicket,
+                    (fixedReceiverHub, 0, 0, timelock, timelock, 0, 0, data)
+                )
+            );
+        }
     }
 }

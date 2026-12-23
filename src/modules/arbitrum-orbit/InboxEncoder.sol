@@ -21,6 +21,28 @@ contract InboxEncoder is Owned(msg.sender), IEncoder {
     /// @param inbox Chain's Inbox.
     event SetInbox(uint256 indexed chainId, address indexed inbox);
 
+    /// @notice Largest ticket, in bytes, that an Inbox on Ethereum takes.
+    /// @dev The Inbox's `maxDataSize`, 90% of the 131,072 bytes Ethereum's nodes take in one
+    ///      transaction. The Inbox reverts on a larger ticket. An Inbox set to take less still
+    ///      reverts by itself.
+    /// @dev A ticket is the Inbox's header, then the ticket's data, unpadded. The data is the
+    ///      `arbitrumCall` to the Receiver Hub.
+    ///
+    ///      | part of ticket          |   bytes |
+    ///      | ----------------------- | ------: |
+    ///      | header                  |     288 |
+    ///      | `arbitrumCall` selector |       4 |
+    ///      | message offset          |      32 |
+    ///      | message length          |      32 |
+    ///      | max message size        | 117,600 |
+    ///      | largest ticket          | 117,956 |
+    ///
+    uint256 public constant MAX_DATA_SIZE = 117_964;
+
+    /// @dev Bytes of a ticket around the padded message: the header, the `arbitrumCall` selector,
+    ///      and the offset and length of the message. See `MAX_DATA_SIZE`.
+    uint256 internal constant TICKET_OVERHEAD = 356;
+
     /// @notice Governance-owned timelock.
     /// @dev For gas refunds.
     address public immutable TIMELOCK;
@@ -70,6 +92,7 @@ contract InboxEncoder is Owned(msg.sender), IEncoder {
     /// @dev The Inbox is unique to each Arbitrum Orbit chain.
     /// @dev The value is the sum of all call values and the gas parameters.
     /// @dev The data is the message behind an `arbitrumCall` function selector.
+    /// @dev The ticket the Inbox makes of the message MUST NOT be larger than `MAX_DATA_SIZE`.
     /// @param chainId Arbitrum Orbit chain the message targets.
     /// @param receiverHub Receiver Hub on the remote chain.
     /// @param value Sum of the values of the calls in the message.
@@ -84,6 +107,11 @@ contract InboxEncoder is Owned(msg.sender), IEncoder {
         address inbox = inboxes[chainId];
 
         require(inbox != address(0x00), BridgeNotSet());
+
+        // Round the message up to whole words, as the ticket's data pads it.
+        // forge-lint: disable-next-line(divide-before-multiply)
+        uint256 paddedLength = ((multichainMessage.length + 31) / 32) * 32;
+        require(TICKET_OVERHEAD + paddedLength <= MAX_DATA_SIZE, MessageTooLarge());
 
         uint256 gasValue = (gasLimit * maxFeePerGas) + maxSubmissionCost;
 

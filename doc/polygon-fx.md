@@ -52,7 +52,7 @@ about it. The sections below add only what the table cannot hold.
 | Topic              | Polygon Fx                                            | Module                                           |
 | ------------------ | ----------------------------------------------------- | ------------------------------------------------ |
 | Encoding Mechanism | `sendMessageToChild` in, `processMessageFromRoot` out | Encoder wraps the message, decoder unwraps it    |
-| Size limits        | `30_000` bytes, `128` of them overhead                | Encoder reverts with `StateSyncTooLarge`         |
+| Size limits        | `30_000` bytes, `128` of them overhead                | Encoder reverts with `MessageTooLarge`           |
 | Authentication     | `FxChild` calls, message names its sender             | Decoder checks caller and sender                 |
 | Routing            | Intrinsic, an `FxRoot` reaches one chain              | Encoder ignores the chain ID                     |
 | Fees               | None, Polygon grants `160_000` gas                    | Nothing to quote, the call value is zero         |
@@ -80,7 +80,7 @@ intrinsic selector and the module defines no `fxCall()` wrapper.
 Neither the `FxRoot` nor the `StateSender` checks the size of a message. Polygon's validators do:
 a state sync over `30_000` bytes is committed with empty data, which the `FxChild` cannot decode.
 What is recorded as failed is the empty state sync, so no replay can recover the action. The
-encoder reverts with `StateSyncTooLarge` instead, which reverts the whole `sendMultichainActions`
+encoder reverts with `MessageTooLarge` instead, which reverts the whole `sendMultichainActions`
 batch.
 
 > Note: The limit is applied off chain. The fork tests model it in `PolygonRelayer`, they do not
@@ -128,8 +128,8 @@ tests' traces, in the replay where the first attempt fails.
 | One call to an empty account with `29_472` bytes of calldata |    `518_000` | Runs out of gas |
 
 > Note: An action that needs more than `160_000` gas is accepted on L1 and fails on Polygon with
-> none of its calls made. It executes only when someone [replays](#retries) it. Size an action with
-> [Gas Estimation](./gas-estimation.md), or plan for the replay.
+> none of its calls made. It executes only when someone [replays](#retries) it. Size an action to
+> fit, or plan for the replay.
 
 ### Sequencing, Replay Protection and Expiry
 
@@ -165,8 +165,7 @@ as the `StateSender` logged it on L1.
   simulating a replay is the way to see why.
 - A replay with data other than what was committed reverts with `!data`. Once a replay has
   succeeded, another reverts with `!found`.
-- The encoder has no gas parameter to set and no `estimateGas`. See
-  [Gas Estimation](./gas-estimation.md) for sizing an action against the gas Polygon grants.
+- The encoder has no gas parameter to set and no `estimateGas`.
 
 ## Failure Cases
 
@@ -174,7 +173,7 @@ as the `StateSender` logged it on L1.
 
 - The chain has no `ReceiverHub` set on the `SenderHub` (`ReceiverHubNotSet`).
 - A call carries value (`InvalidCallValue`).
-- The state sync would be over `30_000` bytes (`StateSyncTooLarge`).
+- The state sync would be over `30_000` bytes (`MessageTooLarge`).
 
 **Receiving.** Each of these leaves the state sync in `failedStateSyncHashes`, open to
 [retry](#retries), unless it says otherwise.

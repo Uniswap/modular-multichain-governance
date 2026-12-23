@@ -37,6 +37,7 @@ struct EVM2AnyMessage {
 
 interface IRouterClient {
     /// @notice Gets fee for a given chain and message.
+    /// @dev Reverts if the message exceeds the size limit for the target chain.
     /// @param targetChainSelector Chainlink-defined target chain selector.
     /// @param message Message to send.
     function getFee(uint64 targetChainSelector, EVM2AnyMessage calldata message)

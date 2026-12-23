@@ -19,7 +19,8 @@ call. One `InboxEncoder` on Ethereum serves every Orbit chain, and each of those
 `gasLimit * maxFeePerGas + maxSubmissionCost`, and returns one bridge call:
 `Inbox.createRetryableTicket` with the arguments below and that total as its value. The `SenderHub`
 makes that call, so it is the sender the `Inbox` records. `encode` reverts with `BridgeNotSet` if
-the chain ID has no `Inbox`.
+the chain ID has no `Inbox`, and with `MessageTooLarge` if the ticket would be over the
+[size limit](#size-limits).
 
 | Argument                 | Value                                                    |
 | ------------------------ | -------------------------------------------------------- |
@@ -56,7 +57,7 @@ does about it. The sections below add only what the table cannot hold.
 | Topic              | Arbitrum Orbit                          | Module                                           |
 | ------------------ | --------------------------------------- | ------------------------------------------------ |
 | Encoding Mechanism | `createRetryableTicket` in, `data` out  | Encoder wraps the message, decoder unwraps it    |
-| Size limits        | `117_964` bytes, `288` of them overhead | No check, the `Inbox` reverts on `DataTooLarge`  |
+| Size limits        | `117_964` bytes, `288` of them overhead | Encoder reverts with `MessageTooLarge`           |
 | Authentication     | Caller on L2 is the L1 sender's alias   | Decoder removes the alias, checks the sender     |
 | Routing            | One `Inbox` per chain                   | Encoder maps EIP-155 chain ID's to `Inbox`es     |
 | Fees               | Submission fee and L2 gas, on L1 send   | Encoder adds its gas value to the call value     |
@@ -87,8 +88,14 @@ Before any message is sent, the `ReceiverHub` needs `setDecoder(0x33e52535, deco
 | Most calldata a single call can carry, padded to 32 byte words        | `117_216` |
 | Total message limit (`Inbox.maxDataSize`)                             | `117_964` |
 
-For an oversized message the `Inbox` reverts with `DataTooLarge`, which reverts the whole
-`sendMultichainActions` batch. Nothing is truncated.
+The encoder reverts with `MessageTooLarge` if the ticket would be over `MAX_DATA_SIZE`, `117_964`
+bytes, which reverts the whole `sendMultichainActions` batch. It counts `356` bytes around the
+message (the ticket header, the selector, and the offset and length) and the message padded to 32
+byte words.
+
+`MAX_DATA_SIZE` is a constant on the encoder, the same for every chain it serves. The `Inbox` checks
+its own `maxDataSize` too and reverts with `DataTooLarge`, so an `Inbox` that takes less still
+reverts the batch. Nothing is truncated.
 
 ### Authentication
 
@@ -125,7 +132,7 @@ A ticket pays two fees, both in Ether and both on L1 send.
 
 The encoder does not quote anything. `gasLimit`, `maxFeePerGas` and `maxSubmissionCost` are storage
 on the encoder, set by its owner with `setGasParameters`, and one set applies to every chain the
-encoder serves. See [Gas Estimation](./gas-estimation.md) for sizing `gasLimit`.
+encoder serves.
 
 The `SenderHub` pays the call values and the gas value from the Ether the `Timelock` sends with
 `sendMultichainActions`. Too little reverts the whole batch with `CallFail`. Any excess stays on the
@@ -203,7 +210,7 @@ arrive inside `CallFail`.
 - `gasLimit` or `maxFeePerGas` is `1`, a value the `Inbox` reserves (`RetryableData` from the
   `Inbox`).
 - `gasLimit` does not fit in 64 bits (`GasLimitTooLarge` from the `Inbox`).
-- The ticket is over `117_964` bytes (`DataTooLarge` from the `Inbox`).
+- The ticket would be over `117_964` bytes (`MessageTooLarge`).
 
 **Receiving.** Each of these leaves the ticket live on L2, open to [retry](#retries), unless it
 says otherwise.

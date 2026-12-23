@@ -124,8 +124,7 @@ reverts the whole batch with `CallFail`. Any excess stays on the `SenderHub`, wh
 later bridge calls until the owner calls `withdraw`.
 
 Nothing is paid toward the target chain. Whoever relays pays the gas there and chooses how much to
-send, as the message carries no gas limit. See [Gas Estimation](./gas-estimation.md) for sizing the
-calls of an action.
+send, as the message carries no gas limit.
 
 > Note: The module does not use Wormhole's relayer contracts, so no one is paid to relay. A message
 > waits until someone submits it, and after its `deadline` a relay makes none of its calls.
