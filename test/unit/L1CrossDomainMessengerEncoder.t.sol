@@ -13,6 +13,7 @@ import {
 } from "src/modules/optimism-messenger/L1CrossDomainMessengerEncoder.sol";
 import {Call} from "src/types/Call.sol";
 import {MultichainAction} from "src/types/MultichainAction.sol";
+import {IOptimismCrossDomainMessenger} from "test/utils/IOptimismCrossDomainMessenger.sol";
 import {MultichainMessages} from "test/utils/MultichainMessages.sol";
 
 contract L1CrossDomainMessengerEncoderTest is Test {
@@ -31,6 +32,23 @@ contract L1CrossDomainMessengerEncoderTest is Test {
     uint256 internal constant OTHER_CHAIN_ID = 8453;
 
     uint32 internal constant MIN_GAS_LIMIT = 1_000_000;
+
+    uint256 internal constant MAX_DEPOSIT_DATA_SIZE = 120_000;
+
+    // Bytes around a message padded to a whole number of words: the `relayMessage` call before its
+    // `message`, 228 bytes, and the `crossDomainMessengerCall` selector and the offset and length
+    // of the message, padded to three words.
+    uint256 internal constant DEPOSIT_OVERHEAD = 324;
+
+    // Byte length of the deposit data for one call without data, and the longest data that keeps
+    // the deposit data for one call within the maximum. Past the first 228 bytes a deposit's data
+    // grows by whole words, the longest that fits is 119,972 bytes.
+    uint256 internal constant EMPTY_CALL_DEPOSIT_DATA_SIZE = 708;
+    uint256 internal constant MAX_CALL_DATA_LENGTH = 119_264;
+
+    // Longest message, in bytes, whose padded deposit data fits: 119,972 bytes less the 324 bytes
+    // around it.
+    uint256 internal constant MAX_MESSAGE_LENGTH = 119_648;
 
     uint256 internal constant FIRST_VALUE = 1 ether;
     uint256 internal constant SECOND_VALUE = 2 ether;
@@ -54,6 +72,7 @@ contract L1CrossDomainMessengerEncoderTest is Test {
         L1CrossDomainMessengerEncoder fresh = new L1CrossDomainMessengerEncoder();
 
         assertEq(fresh.owner(), admin);
+        assertEq(fresh.MAX_DEPOSIT_DATA_SIZE(), MAX_DEPOSIT_DATA_SIZE);
         assertEq(fresh.minGasLimit(), 0);
         assertEq(fresh.messengers(CHAIN_ID), address(0x00));
     }
@@ -416,5 +435,155 @@ contract L1CrossDomainMessengerEncoderTest is Test {
         Call[] memory bridgeCalls = encoder.encode(CHAIN_ID, receiverHub, 0, multichainMessage);
 
         assertEq(bridgeCalls[0].target, messenger);
+    }
+
+    function testEncodeDataAtMaximum() public {
+        vm.prank(admin);
+        encoder.setMessenger(CHAIN_ID, messenger);
+
+        Call[] memory calls = new Call[](1);
+        calls[0] = Call({target: callTargetA, value: 0, data: new bytes(MAX_CALL_DATA_LENGTH)});
+        bytes memory multichainMessage = MultichainMessages.encode({
+            messageId: 0,
+            receiverHub: receiverHub,
+            deadline: block.timestamp,
+            action: MultichainAction({chainId: CHAIN_ID, calls: calls})
+        });
+
+        bytes memory message = abi.encodeCall(
+            ICrossDomainMessengerCalls.crossDomainMessengerCall, (multichainMessage)
+        );
+        bytes memory depositData = abi.encodeCall(
+            IOptimismCrossDomainMessenger.relayMessage,
+            (0, address(this), receiverHub, 0, 0, message)
+        );
+
+        assertEq(depositData.length, EMPTY_CALL_DEPOSIT_DATA_SIZE + MAX_CALL_DATA_LENGTH);
+        assertLe(depositData.length, MAX_DEPOSIT_DATA_SIZE);
+        assertGt(depositData.length + 32, MAX_DEPOSIT_DATA_SIZE);
+
+        Call[] memory bridgeCalls = encoder.encode(CHAIN_ID, receiverHub, 0, multichainMessage);
+
+        assertEq(
+            bridgeCalls[0].data,
+            abi.encodeCall(ICrossDomainMessenger.sendMessage, (receiverHub, message, 0))
+        );
+    }
+
+    function testEncodeDataTooLarge() public {
+        vm.prank(admin);
+        encoder.setMessenger(CHAIN_ID, messenger);
+
+        Call[] memory calls = new Call[](1);
+        calls[0] = Call({target: callTargetA, value: 0, data: new bytes(MAX_CALL_DATA_LENGTH + 1)});
+        bytes memory multichainMessage = MultichainMessages.encode({
+            messageId: 0,
+            receiverHub: receiverHub,
+            deadline: block.timestamp,
+            action: MultichainAction({chainId: CHAIN_ID, calls: calls})
+        });
+
+        bytes memory depositData = abi.encodeCall(
+            IOptimismCrossDomainMessenger.relayMessage,
+            (
+                0,
+                address(this),
+                receiverHub,
+                0,
+                0,
+                abi.encodeCall(
+                    ICrossDomainMessengerCalls.crossDomainMessengerCall, (multichainMessage)
+                )
+            )
+        );
+
+        assertEq(depositData.length, EMPTY_CALL_DEPOSIT_DATA_SIZE + MAX_CALL_DATA_LENGTH + 32);
+        assertGt(depositData.length, MAX_DEPOSIT_DATA_SIZE);
+
+        vm.expectRevert(IEncoder.MessageTooLarge.selector);
+        encoder.encode(CHAIN_ID, receiverHub, 0, multichainMessage);
+    }
+
+    function testEncodeMessageAtMaximum() public {
+        vm.prank(admin);
+        encoder.setMessenger(CHAIN_ID, messenger);
+
+        bytes memory multichainMessage = new bytes(MAX_MESSAGE_LENGTH);
+        bytes memory message = abi.encodeCall(
+            ICrossDomainMessengerCalls.crossDomainMessengerCall, (multichainMessage)
+        );
+        bytes memory depositData = abi.encodeCall(
+            IOptimismCrossDomainMessenger.relayMessage,
+            (0, address(this), receiverHub, 0, 0, message)
+        );
+
+        assertEq(depositData.length, DEPOSIT_OVERHEAD + MAX_MESSAGE_LENGTH);
+        assertLe(depositData.length, MAX_DEPOSIT_DATA_SIZE);
+
+        Call[] memory bridgeCalls = encoder.encode(CHAIN_ID, receiverHub, 0, multichainMessage);
+
+        assertEq(
+            bridgeCalls[0].data,
+            abi.encodeCall(ICrossDomainMessenger.sendMessage, (receiverHub, message, 0))
+        );
+    }
+
+    function testEncodeUnalignedMessageAtMaximum() public {
+        vm.prank(admin);
+        encoder.setMessenger(CHAIN_ID, messenger);
+
+        bytes memory multichainMessage = new bytes(MAX_MESSAGE_LENGTH - 1);
+        bytes memory message = abi.encodeCall(
+            ICrossDomainMessengerCalls.crossDomainMessengerCall, (multichainMessage)
+        );
+        bytes memory depositData = abi.encodeCall(
+            IOptimismCrossDomainMessenger.relayMessage,
+            (0, address(this), receiverHub, 0, 0, message)
+        );
+
+        assertLe(depositData.length, MAX_DEPOSIT_DATA_SIZE);
+
+        Call[] memory bridgeCalls = encoder.encode(CHAIN_ID, receiverHub, 0, multichainMessage);
+
+        assertEq(
+            bridgeCalls[0].data,
+            abi.encodeCall(ICrossDomainMessenger.sendMessage, (receiverHub, message, 0))
+        );
+    }
+
+    function testEncodeUnalignedMessageTooLarge() public {
+        vm.prank(admin);
+        encoder.setMessenger(CHAIN_ID, messenger);
+
+        bytes memory multichainMessage = new bytes(MAX_MESSAGE_LENGTH + 1);
+        bytes memory depositData = abi.encodeCall(
+            IOptimismCrossDomainMessenger.relayMessage,
+            (
+                0,
+                address(this),
+                receiverHub,
+                0,
+                0,
+                abi.encodeCall(
+                    ICrossDomainMessengerCalls.crossDomainMessengerCall, (multichainMessage)
+                )
+            )
+        );
+
+        // The message alone would fit, the word it is padded to does not.
+        assertGt(depositData.length, MAX_DEPOSIT_DATA_SIZE);
+        assertLe(DEPOSIT_OVERHEAD + multichainMessage.length, MAX_DEPOSIT_DATA_SIZE);
+
+        vm.expectRevert(IEncoder.MessageTooLarge.selector);
+        encoder.encode(CHAIN_ID, receiverHub, 0, multichainMessage);
+    }
+
+    function testEncodeDataTooLargeCheckOrder() public {
+        bytes memory multichainMessage = new bytes(MAX_MESSAGE_LENGTH + 1);
+
+        assertEq(encoder.messengers(CHAIN_ID), address(0x00));
+
+        vm.expectRevert(IEncoder.BridgeNotSet.selector);
+        encoder.encode(CHAIN_ID, receiverHub, 0, multichainMessage);
     }
 }

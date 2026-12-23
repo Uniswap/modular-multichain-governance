@@ -12,7 +12,6 @@ import {IDecoder} from "src/interfaces/modules/IDecoder.sol";
 import {IEncoder} from "src/interfaces/modules/IEncoder.sol";
 import {FxDecoder} from "src/modules/fx/FxDecoder.sol";
 import {FxEncoder} from "src/modules/fx/FxEncoder.sol";
-import {FxError} from "src/modules/fx/FxError.sol";
 import {Call} from "src/types/Call.sol";
 import {MultichainAction} from "src/types/MultichainAction.sol";
 import {MockTarget} from "test/mocks/MockTarget.sol";
@@ -623,7 +622,7 @@ abstract contract FxIntegrationTest is Test {
         // One byte more of call data takes the state sync a word past the limit, so the encoder
         // refuses the action before the FxRoot is called.
         vm.prank(admin);
-        vm.expectRevert(FxError.StateSyncTooLarge.selector);
+        vm.expectRevert(IEncoder.MessageTooLarge.selector);
         senderHub.sendMultichainActions(actions);
     }
 

@@ -9,6 +9,7 @@ import {IReceiverHub} from "src/interfaces/IReceiverHub.sol";
 import {ISenderHub} from "src/interfaces/ISenderHub.sol";
 import {ICrossDomainMessenger} from "src/interfaces/bridges/ICrossDomainMessenger.sol";
 import {IDecoder} from "src/interfaces/modules/IDecoder.sol";
+import {IEncoder} from "src/interfaces/modules/IEncoder.sol";
 import {
     ICrossDomainMessengerCalls
 } from "src/modules/optimism-messenger/ICrossDomainMessengerCalls.sol";
@@ -860,6 +861,7 @@ abstract contract L1CrossDomainMessengerIntegrationTest is Test {
 
         // Another word of call data would not fit.
         assertEq(deposits.length, 1);
+        assertEq(encoder.MAX_DEPOSIT_DATA_SIZE(), MAX_DEPOSIT_DATA_LENGTH);
         assertLe(deposits[0].data.length, MAX_DEPOSIT_DATA_LENGTH);
         assertGt(deposits[0].data.length + 32, MAX_DEPOSIT_DATA_LENGTH);
 
@@ -914,14 +916,34 @@ abstract contract L1CrossDomainMessengerIntegrationTest is Test {
         assertGt(relayMessage.length, MAX_DEPOSIT_DATA_LENGTH);
 
         vm.prank(admin);
-        vm.expectRevert(
-            abi.encodeWithSelector(
-                ISenderHub.CallFail.selector,
-                L1_MESSENGER,
-                abi.encodeWithSelector(IOptimismPortal2.OptimismPortal_CalldataTooLarge.selector)
-            )
-        );
+        vm.expectRevert(IEncoder.MessageTooLarge.selector);
         senderHub.sendMultichainActions(actions);
+    }
+
+    function testSendCalldataTooLargePortalReverts() public {
+        Call[] memory calls = new Call[](1);
+        calls[0] = Call({target: recipient, value: 0, data: new bytes(MAX_CALL_DATA_LENGTH + 1)});
+
+        // The action `testSendCalldataTooLarge` shows the encoder refusing, sent to the messenger
+        // as the Sender Hub to show the bridge refuses it too.
+        vm.prank(address(senderHub));
+        vm.expectRevert(
+            abi.encodeWithSelector(IOptimismPortal2.OptimismPortal_CalldataTooLarge.selector)
+        );
+        ICrossDomainMessenger(L1_MESSENGER)
+            .sendMessage(
+                address(receiverHub),
+                abi.encodeCall(
+                    ICrossDomainMessengerCalls.crossDomainMessengerCall,
+                    (MultichainMessages.encode({
+                            messageId: 0,
+                            receiverHub: address(receiverHub),
+                            deadline: deadline,
+                            action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
+                        }))
+                ),
+                LARGE_MIN_GAS_LIMIT
+            );
     }
 }
 

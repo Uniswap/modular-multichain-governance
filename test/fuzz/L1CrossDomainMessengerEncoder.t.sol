@@ -12,12 +12,17 @@ import {
 } from "src/modules/optimism-messenger/L1CrossDomainMessengerEncoder.sol";
 import {Call} from "src/types/Call.sol";
 import {MultichainAction} from "src/types/MultichainAction.sol";
+import {IOptimismCrossDomainMessenger} from "test/utils/IOptimismCrossDomainMessenger.sol";
 import {MultichainMessages} from "test/utils/MultichainMessages.sol";
 
 contract L1CrossDomainMessengerEncoderFuzzTest is Test {
     address internal admin = vm.addr(100);
     address internal fixedReceiverHub = vm.addr(101);
     address internal fixedMessenger = vm.addr(102);
+
+    uint256 internal constant CHAIN_ID = 10;
+
+    uint256 internal constant MAX_DEPOSIT_DATA_SIZE = 120_000;
 
     function testFuzzSetMinGasLimit(
         address owner,
@@ -191,5 +196,39 @@ contract L1CrossDomainMessengerEncoderFuzzTest is Test {
 
         vm.expectRevert(IEncoder.BridgeNotSet.selector);
         encoder.encode(chainId, receiverHub, 0, multichainMessage);
+    }
+
+    function testFuzzEncodeUnalignedMessageSize(uint256 messageLength) public {
+        messageLength = bound(messageLength, MAX_DEPOSIT_DATA_SIZE - 600, MAX_DEPOSIT_DATA_SIZE);
+
+        vm.prank(admin);
+        L1CrossDomainMessengerEncoder encoder = new L1CrossDomainMessengerEncoder();
+
+        vm.prank(admin);
+        encoder.setMessenger(CHAIN_ID, fixedMessenger);
+
+        bytes memory multichainMessage = new bytes(messageLength);
+        bytes memory message = abi.encodeCall(
+            ICrossDomainMessengerCalls.crossDomainMessengerCall, (multichainMessage)
+        );
+        uint256 depositDataSize =
+            abi.encodeCall(
+            IOptimismCrossDomainMessenger.relayMessage,
+            (0, address(this), fixedReceiverHub, 0, 0, message)
+        )
+        .length;
+
+        if (depositDataSize > MAX_DEPOSIT_DATA_SIZE) {
+            vm.expectRevert(IEncoder.MessageTooLarge.selector);
+            encoder.encode(CHAIN_ID, fixedReceiverHub, 0, multichainMessage);
+        } else {
+            Call[] memory bridgeCalls =
+                encoder.encode(CHAIN_ID, fixedReceiverHub, 0, multichainMessage);
+
+            assertEq(
+                bridgeCalls[0].data,
+                abi.encodeCall(ICrossDomainMessenger.sendMessage, (fixedReceiverHub, message, 0))
+            );
+        }
     }
 }

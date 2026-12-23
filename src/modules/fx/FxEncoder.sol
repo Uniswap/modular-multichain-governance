@@ -3,7 +3,6 @@ pragma solidity ^0.8.37;
 
 import {IFxRoot} from "src/interfaces/bridges/IFxRoot.sol";
 import {IEncoder} from "src/interfaces/modules/IEncoder.sol";
-import {FxError} from "src/modules/fx/FxError.sol";
 import {Call} from "src/types/Call.sol";
 
 /// @title Polygon Fx Encoder.
@@ -43,9 +42,7 @@ contract FxEncoder is IEncoder {
         // Round the message up to whole words, as the state sync pads it.
         // forge-lint: disable-next-line(divide-before-multiply)
         uint256 paddedLength = ((multichainMessage.length + 31) / 32) * 32;
-        require(
-            STATE_SYNC_OVERHEAD + paddedLength <= MAX_STATE_SYNC_SIZE, FxError.StateSyncTooLarge()
-        );
+        require(STATE_SYNC_OVERHEAD + paddedLength <= MAX_STATE_SYNC_SIZE, MessageTooLarge());
 
         Call[] memory bridgeCalls = new Call[](1);
 
