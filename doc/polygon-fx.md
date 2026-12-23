@@ -52,7 +52,7 @@ about it. The sections below add only what the table cannot hold.
 | Topic              | Polygon Fx                                            | Module                                           |
 | ------------------ | ----------------------------------------------------- | ------------------------------------------------ |
 | Encoding Mechanism | `sendMessageToChild` in, `processMessageFromRoot` out | Encoder wraps the message, decoder unwraps it    |
-| Size limits        | `30_000` bytes, `128` of them overhead                | Encoder reverts with `StateSyncTooLarge`         |
+| Size limits        | `30_000` bytes, `128` of them overhead                | Encoder reverts with `MessageTooLarge`           |
 | Authentication     | `FxChild` calls, message names its sender             | Decoder checks caller and sender                 |
 | Routing            | Intrinsic, an `FxRoot` reaches one chain              | Encoder ignores the chain ID                     |
 | Fees               | None, Polygon grants `160_000` gas                    | Nothing to quote, the call value is zero         |
@@ -80,7 +80,7 @@ intrinsic selector and the module defines no `fxCall()` wrapper.
 Neither the `FxRoot` nor the `StateSender` checks the size of a message. Polygon's validators do:
 a state sync over `30_000` bytes is committed with empty data, which the `FxChild` cannot decode.
 What is recorded as failed is the empty state sync, so no replay can recover the action. The
-encoder reverts with `StateSyncTooLarge` instead, which reverts the whole `sendMultichainActions`
+encoder reverts with `MessageTooLarge` instead, which reverts the whole `sendMultichainActions`
 batch.
 
 > Note: The limit is applied off chain. The fork tests model it in `PolygonRelayer`, they do not
@@ -173,7 +173,7 @@ as the `StateSender` logged it on L1.
 
 - The chain has no `ReceiverHub` set on the `SenderHub` (`ReceiverHubNotSet`).
 - A call carries value (`InvalidCallValue`).
-- The state sync would be over `30_000` bytes (`StateSyncTooLarge`).
+- The state sync would be over `30_000` bytes (`MessageTooLarge`).
 
 **Receiving.** Each of these leaves the state sync in `failedStateSyncHashes`, open to
 [retry](#retries), unless it says otherwise.

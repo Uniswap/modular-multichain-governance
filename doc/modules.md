@@ -63,7 +63,7 @@ abi.encode(messageId, receiverHub, deadline, action)
 | Reverts   | When the bridge cannot carry the message                                        | When the message is not from the `SenderHub`     |
 
 Both interfaces also declare the errors every module shares. Errors only one bridge needs are in
-that module's own `CCIPError`, `WormholeError` or `FxError`.
+that module's own `CCIPError` or `WormholeError`.
 
 ## Principles
 
