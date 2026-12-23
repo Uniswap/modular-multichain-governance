@@ -6,7 +6,6 @@ import {IInbox} from "src/interfaces/bridges/IInbox.sol";
 import {IEncoder} from "src/interfaces/modules/IEncoder.sol";
 import {IArbitrumCalls} from "src/modules/arbitrum-orbit/IArbitrumCalls.sol";
 import {Call} from "src/types/Call.sol";
-import {MultichainAction} from "src/types/MultichainAction.sol";
 
 /// @title Arbitrum Orbit Inbox Encoder
 /// @notice Encodes messages for the Inbox bridge of Arbitrum Orbit chains.
@@ -21,6 +20,28 @@ contract InboxEncoder is Owned(msg.sender), IEncoder {
     /// @param chainId Arbitrum Orbit's chain Id.
     /// @param inbox Chain's Inbox.
     event SetInbox(uint256 indexed chainId, address indexed inbox);
+
+    /// @notice Largest ticket, in bytes, that an Inbox on Ethereum takes.
+    /// @dev The Inbox's `maxDataSize`, 90% of the 131,072 bytes Ethereum's nodes take in one
+    ///      transaction. The Inbox reverts on a larger ticket. An Inbox set to take less still
+    ///      reverts by itself.
+    /// @dev A ticket is the Inbox's header, then the ticket's data, unpadded. The data is the
+    ///      `arbitrumCall` to the Receiver Hub.
+    ///
+    ///      | part of ticket          |   bytes |
+    ///      | ----------------------- | ------: |
+    ///      | header                  |     288 |
+    ///      | `arbitrumCall` selector |       4 |
+    ///      | message offset          |      32 |
+    ///      | message length          |      32 |
+    ///      | max message size        | 117,600 |
+    ///      | largest ticket          | 117,956 |
+    ///
+    uint256 public constant MAX_DATA_SIZE = 117_964;
+
+    /// @dev Bytes of a ticket around the padded message: the header, the `arbitrumCall` selector,
+    ///      and the offset and length of the message. See `MAX_DATA_SIZE`.
+    uint256 internal constant TICKET_OVERHEAD = 356;
 
     /// @notice Governance-owned timelock.
     /// @dev For gas refunds.
@@ -67,29 +88,30 @@ contract InboxEncoder is Owned(msg.sender), IEncoder {
         emit SetInbox(chainId, inbox);
     }
 
-    /// @notice Encodes a multichain action for an Arbitrum Orbit Inbox.
+    /// @notice Encodes a multichain message for an Arbitrum Orbit Inbox.
     /// @dev The Inbox is unique to each Arbitrum Orbit chain.
     /// @dev The value is the sum of all call values and the gas parameters.
-    /// @dev The data is an array of calls behind an `arbitrumCall` function selector.
-    /// @param receiverHub Receiver Hub on the remote chain. MUST be set on SenderHub.
-    /// @param multichainAction Action to send to the Arbitrum Orbit chain.
+    /// @dev The data is the message behind an `arbitrumCall` function selector.
+    /// @dev The ticket the Inbox makes of the message MUST NOT be larger than `MAX_DATA_SIZE`.
+    /// @param chainId Arbitrum Orbit chain the message targets.
+    /// @param receiverHub Receiver Hub on the remote chain.
+    /// @param value Sum of the values of the calls in the message.
+    /// @param multichainMessage Encoded multichain message to send to the Arbitrum Orbit chain.
     /// @return Bridge call(s) for SenderHub to make.
-    function encode(address receiverHub, MultichainAction calldata multichainAction)
-        public
-        view
-        returns (Call[] memory)
-    {
-        require(receiverHub != address(0x00), InvalidReceiverHub());
-
-        address inbox = inboxes[multichainAction.chainId];
+    function encode(
+        uint256 chainId,
+        address receiverHub,
+        uint256 value,
+        bytes calldata multichainMessage
+    ) public view returns (Call[] memory) {
+        address inbox = inboxes[chainId];
 
         require(inbox != address(0x00), BridgeNotSet());
 
-        uint256 value = 0;
-
-        for (uint256 i; i < multichainAction.calls.length; i++) {
-            value += multichainAction.calls[i].value;
-        }
+        // Round the message up to whole words, as the ticket's data pads it.
+        // forge-lint: disable-next-line(divide-before-multiply)
+        uint256 paddedLength = ((multichainMessage.length + 31) / 32) * 32;
+        require(TICKET_OVERHEAD + paddedLength <= MAX_DATA_SIZE, MessageTooLarge());
 
         uint256 gasValue = (gasLimit * maxFeePerGas) + maxSubmissionCost;
 
@@ -108,7 +130,7 @@ contract InboxEncoder is Owned(msg.sender), IEncoder {
                     TIMELOCK,
                     gasLimit,
                     maxFeePerGas,
-                    abi.encodeCall(IArbitrumCalls.arbitrumCall, (multichainAction.calls))
+                    abi.encodeCall(IArbitrumCalls.arbitrumCall, (multichainMessage))
                 )
             )
         });

@@ -10,11 +10,12 @@ Modular Multichain Governance addresses this by abstracting the bridge details s
 `SenderHub` on mainnet to a `ReceiverHub` on each chain in the multichain actions list.
 
 Internally, we abstract bridge details by defining an `Encoder` and `Decoder` for each bridge. The
-`SenderHub` uses a unique `Encoder` for each bridge type. The `Encoder` takes a multichain action
-and returns a list of calls to make to bridge the action to the remote network. The `ReceiverHub`
+`SenderHub` uses a unique `Encoder` for each bridge type. The `Encoder` takes the encoded
+multichain message for an action and returns a list of calls to make to bridge it to the remote
+network. The `ReceiverHub`
 uses a unique `Decoder` for each bridge type on the remote chain. The `Decoder` takes arbitrary
-bridged data, validates it, decodes it, and returns the original action, which then gets called by
-the `ReceiverHub`.
+bridged data, validates it, and returns the original multichain message, whose calls the
+`ReceiverHub` then makes.
 
 ![Architecture](assets/modgov.svg)
 

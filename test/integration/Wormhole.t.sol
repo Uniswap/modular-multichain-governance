@@ -18,6 +18,7 @@ import {MultichainAction} from "src/types/MultichainAction.sol";
 import {MockTarget} from "test/mocks/MockTarget.sol";
 import {IPoolManager} from "test/utils/IPoolManager.sol";
 import {IWormholeCore} from "test/utils/IWormholeCore.sol";
+import {MultichainMessages} from "test/utils/MultichainMessages.sol";
 import {WormholeRelayer} from "test/utils/WormholeRelayer.sol";
 
 // Fork blocks are pinned so runs are reproducible and RPC responses are cached. The mainnet block
@@ -44,6 +45,10 @@ address constant AVALANCHE_POOL_MANAGER = 0x06380C0e0912312B5150364B9DC4542BA0Db
 ///         of one remote chain, where that chain's real core verifies it. Run once per chain by
 ///         the contracts below.
 abstract contract WormholeIntegrationTest is Test {
+    uint256 internal constant MIN_MESSAGE_TIMEOUT = 7 days;
+    uint256 internal constant MESSAGE_TIMEOUT = 14 days;
+
+    uint256 internal deadline;
     SenderHub internal senderHub;
     WormholeEncoder internal encoder;
     ReceiverHub internal receiverHub;
@@ -72,7 +77,6 @@ abstract contract WormholeIntegrationTest is Test {
     address internal protocolFeeController = makeAddr("protocolFeeController");
 
     uint8 internal constant CONSISTENCY_LEVEL = 1;
-    uint256 internal constant MSG_TIMEOUT = 14 days;
     uint256 internal constant MESSAGE_FEE = 0.001 ether;
 
     uint256 internal constant GUARDIANS = 19;
@@ -108,9 +112,13 @@ abstract contract WormholeIntegrationTest is Test {
 
         vm.selectFork(l1Fork);
 
+        // Every message the tests send leaves at the pinned mainnet block, so it carries this
+        // deadline.
+        deadline = block.timestamp + MESSAGE_TIMEOUT;
+
         vm.startPrank(admin);
-        senderHub = new SenderHub();
-        encoder = new WormholeEncoder(MAINNET_WORMHOLE, address(senderHub));
+        senderHub = new SenderHub(MIN_MESSAGE_TIMEOUT, MESSAGE_TIMEOUT);
+        encoder = new WormholeEncoder(MAINNET_WORMHOLE);
         vm.stopPrank();
 
         vm.selectFork(l2Fork);
@@ -151,7 +159,22 @@ abstract contract WormholeIntegrationTest is Test {
         MultichainAction[] memory actions = new MultichainAction[](1);
         actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: calls});
 
-        bytes memory payload = abi.encode(L2_CHAIN_ID, calls);
+        // Expect the Sender Hub and the Receiver Hub to log the same hash for the message.
+        bytes32 messageHash = keccak256(
+            MultichainMessages.encode({
+                messageId: MultichainMessages.messageIdAt(address(senderHub), 0),
+                receiverHub: address(receiverHub),
+                deadline: deadline,
+                action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
+            })
+        );
+
+        bytes memory payload = MultichainMessages.encode({
+            messageId: MultichainMessages.messageIdAt(address(senderHub), 0),
+            receiverHub: address(receiverHub),
+            deadline: deadline,
+            action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
+        });
         uint64 sequence = IWormholeCore(MAINNET_WORMHOLE).nextSequence(address(senderHub));
 
         assertEq(IWormhole(MAINNET_WORMHOLE).messageFee(), 0);
@@ -164,7 +187,9 @@ abstract contract WormholeIntegrationTest is Test {
         );
 
         vm.expectEmit(address(senderHub));
-        emit ISenderHub.SendMultichainAction(L2_CHAIN_ID, MAINNET_WORMHOLE, address(encoder));
+        emit ISenderHub.MultichainMessageSent(
+            L2_CHAIN_ID, MAINNET_WORMHOLE, messageHash, address(encoder)
+        );
 
         vm.prank(admin);
         senderHub.sendMultichainActions(actions);
@@ -197,12 +222,18 @@ abstract contract WormholeIntegrationTest is Test {
         assertEq(parsed.timestamp, messages[0].timestamp);
         assertEq(parsed.guardianSetIndex, guardianSetIndex);
         assertEq(parsed.signatures.length, QUORUM);
-        assertFalse(decoder.consumed(hash));
+        assertFalse(receiverHub.consumed(keccak256(messages[0].payload)));
 
         vm.expectCall(address(target), 0, CALL_DATA, 1);
 
         vm.expectEmit(address(receiverHub));
-        emit IReceiverHub.CallsReceived(bob, IWormholeCalls.wormholeCall.selector, address(decoder));
+        emit IReceiverHub.MultichainMessageReceived(
+            IWormholeCalls.wormholeCall.selector,
+            messageHash,
+            IReceiverHub.Disposition.CallsMade,
+            bob,
+            address(decoder)
+        );
 
         // Anyone can submit it.
         vm.prank(bob);
@@ -211,7 +242,7 @@ abstract contract WormholeIntegrationTest is Test {
 
         assertTrue(success);
         assertEq(returnData.length, 0);
-        assertTrue(decoder.consumed(hash));
+        assertTrue(receiverHub.consumed(keccak256(messages[0].payload)));
         assertEq(target.callCount(), 1);
         assertEq(target.lastData(), CALL_DATA);
         assertEq(target.lastValue(), 0);
@@ -364,11 +395,21 @@ abstract contract WormholeIntegrationTest is Test {
         WormholeRelayer.Message[] memory messages =
             WormholeRelayer.messages(vm.getRecordedLogs(), MAINNET_WORMHOLE);
 
-        // Published in the same block with the same payload, the messages still differ by the
-        // sequence number the core gave each, and so do their hashes.
+        // Published in the same block with the same calls, the messages still differ by the message
+        // ID the Sender Hub gave each, and by the sequence number the core gave each.
         assertEq(messages.length, 2);
         assertEq(messages[0].timestamp, messages[1].timestamp);
-        assertEq(messages[0].payload, messages[1].payload);
+        for (uint256 i; i < 2; i++) {
+            assertEq(
+                messages[i].payload,
+                MultichainMessages.encode({
+                    messageId: MultichainMessages.messageIdAt(address(senderHub), i),
+                    receiverHub: address(receiverHub),
+                    deadline: deadline,
+                    action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
+                })
+            );
+        }
         assertEq(messages[0].sequence + 1, messages[1].sequence);
         assertNotEq(WormholeRelayer.hash(messages[0]), WormholeRelayer.hash(messages[1]));
 
@@ -450,8 +491,7 @@ abstract contract WormholeIntegrationTest is Test {
 
         bytes memory encodedVM = WormholeRelayer.sign(messages[0], L2_WORMHOLE);
 
-        (bool success, bytes memory returnData) =
-            WormholeRelayer.relay(address(receiverHub), encodedVM);
+        (bool success,) = WormholeRelayer.relay(address(receiverHub), encodedVM);
 
         assertTrue(success);
         assertEq(target.callCount(), 1);
@@ -461,13 +501,23 @@ abstract contract WormholeIntegrationTest is Test {
 
         assertTrue(valid);
 
-        (success, returnData) = WormholeRelayer.relay(address(receiverHub), encodedVM);
+        // The Receiver Hub does not make the calls again.
+        vm.expectEmit(address(receiverHub));
+        emit IReceiverHub.MultichainMessageReceived(
+            IWormholeCalls.wormholeCall.selector,
+            keccak256(messages[0].payload),
+            IReceiverHub.Disposition.AlreadyConsumed,
+            address(this),
+            address(decoder)
+        );
 
-        assertFalse(success);
-        assertEq(returnData, abi.encodeWithSelector(WormholeError.AlreadyConsumed.selector));
+        (success,) = WormholeRelayer.relay(address(receiverHub), encodedVM);
+
+        assertTrue(success);
+        assertEq(target.callCount(), 1);
 
         // Any quorum of the guardians makes for a valid Verifiable Message, here the last
-        // thirteen rather than the first. Its bytes differ, the hash of what they signed does not.
+        // thirteen rather than the first. Its bytes differ, the message they signed does not.
         bytes memory resignedVM =
             WormholeRelayer.sign(messages[0], guardianSetIndex, GUARDIANS - QUORUM, QUORUM);
 
@@ -477,17 +527,139 @@ abstract contract WormholeIntegrationTest is Test {
 
         assertTrue(valid);
 
-        (success, returnData) = WormholeRelayer.relay(address(receiverHub), resignedVM);
+        vm.expectEmit(address(receiverHub));
+        emit IReceiverHub.MultichainMessageReceived(
+            IWormholeCalls.wormholeCall.selector,
+            keccak256(messages[0].payload),
+            IReceiverHub.Disposition.AlreadyConsumed,
+            address(this),
+            address(decoder)
+        );
 
-        assertFalse(success);
-        assertEq(returnData, abi.encodeWithSelector(WormholeError.AlreadyConsumed.selector));
+        (success,) = WormholeRelayer.relay(address(receiverHub), resignedVM);
+
+        assertTrue(success);
         assertEq(target.callCount(), 1);
     }
 
-    function testRelayFailedCallIsReplayable() public {
+    function testRelayAfterDecoderReplaced() public {
+        Call[] memory calls = new Call[](1);
+        calls[0] = Call({target: address(target), value: 0, data: CALL_DATA});
+
+        MultichainAction[] memory actions = new MultichainAction[](1);
+        actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: calls});
+
+        vm.recordLogs();
+
+        vm.prank(admin);
+        senderHub.sendMultichainActions(actions);
+
+        WormholeRelayer.Message[] memory messages =
+            WormholeRelayer.messages(vm.getRecordedLogs(), MAINNET_WORMHOLE);
+
+        assertEq(messages.length, 1);
+
         vm.selectFork(l2Fork);
 
-        target.setRevert(true);
+        bytes memory encodedVM = WormholeRelayer.sign(messages[0], L2_WORMHOLE);
+
+        (bool success,) = WormholeRelayer.relay(address(receiverHub), encodedVM);
+
+        assertTrue(success);
+        assertEq(target.callCount(), 1);
+
+        vm.startPrank(remoteAdmin);
+        WormholeDecoder otherDecoder =
+            new WormholeDecoder(address(senderHub), address(receiverHub), L2_WORMHOLE);
+        receiverHub.setDecoder(IWormholeCalls.wormholeCall.selector, address(otherDecoder));
+        vm.stopPrank();
+
+        // The new decoder accepts the message, and the Receiver Hub does not make its calls again.
+        vm.expectEmit(address(receiverHub));
+        emit IReceiverHub.MultichainMessageReceived(
+            IWormholeCalls.wormholeCall.selector,
+            keccak256(messages[0].payload),
+            IReceiverHub.Disposition.AlreadyConsumed,
+            address(this),
+            address(otherDecoder)
+        );
+
+        (success,) = WormholeRelayer.relay(address(receiverHub), encodedVM);
+
+        assertTrue(success);
+        assertEq(target.callCount(), 1);
+    }
+
+    function testRelayAfterSenderHubReplaced() public {
+        Call[] memory calls = new Call[](1);
+        calls[0] = Call({target: address(target), value: 0, data: CALL_DATA});
+
+        MultichainAction[] memory actions = new MultichainAction[](1);
+        actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: calls});
+
+        // Both Sender Hubs send the same action as their first message, in the same block, so the
+        // messages have the same Receiver Hub, deadline and action.
+        vm.startPrank(admin);
+        SenderHub otherSenderHub = new SenderHub(MIN_MESSAGE_TIMEOUT, MESSAGE_TIMEOUT);
+        otherSenderHub.setEncoder(L2_CHAIN_ID, address(encoder));
+        otherSenderHub.setReceiverHub(L2_CHAIN_ID, address(receiverHub));
+
+        vm.recordLogs();
+
+        senderHub.sendMultichainActions(actions);
+        otherSenderHub.sendMultichainActions(actions);
+        vm.stopPrank();
+
+        WormholeRelayer.Message[] memory messages =
+            WormholeRelayer.messages(vm.getRecordedLogs(), MAINNET_WORMHOLE);
+
+        assertEq(messages.length, 2);
+
+        vm.selectFork(l2Fork);
+
+        bytes memory encodedVM = WormholeRelayer.sign(messages[0], L2_WORMHOLE);
+        bytes memory otherVM = WormholeRelayer.sign(messages[1], L2_WORMHOLE);
+
+        (bool success,) = WormholeRelayer.relay(address(receiverHub), encodedVM);
+
+        assertTrue(success);
+        assertEq(target.callCount(), 1);
+
+        // Governance replaces the Sender Hub by setting a decoder that trusts the new one. The
+        // Receiver Hub keeps its record of consumed messages.
+        vm.startPrank(remoteAdmin);
+        WormholeDecoder otherDecoder =
+            new WormholeDecoder(address(otherSenderHub), address(receiverHub), L2_WORMHOLE);
+        receiverHub.setDecoder(IWormholeCalls.wormholeCall.selector, address(otherDecoder));
+        vm.stopPrank();
+
+        // The new Sender Hub's message has its own hash, so the Receiver Hub makes its calls.
+        vm.expectEmit(address(receiverHub));
+        emit IReceiverHub.MultichainMessageReceived(
+            IWormholeCalls.wormholeCall.selector,
+            keccak256(messages[1].payload),
+            IReceiverHub.Disposition.CallsMade,
+            address(this),
+            address(otherDecoder)
+        );
+
+        (success,) = WormholeRelayer.relay(address(receiverHub), otherVM);
+
+        assertTrue(success);
+        assertEq(target.callCount(), 2);
+    }
+
+    function testRelayToOtherReceiverHub() public {
+        vm.selectFork(l2Fork);
+
+        // A second Receiver Hub on the same chain, whose decoder trusts the same Sender Hub, as
+        // one that replaced the first would.
+        vm.startPrank(remoteAdmin);
+        ReceiverHub otherReceiverHub = new ReceiverHub();
+        WormholeDecoder otherDecoder =
+            new WormholeDecoder(address(senderHub), address(otherReceiverHub), L2_WORMHOLE);
+        otherReceiverHub.setDecoder(IWormholeCalls.wormholeCall.selector, address(otherDecoder));
+        vm.stopPrank();
 
         vm.selectFork(l1Fork);
 
@@ -510,7 +682,62 @@ abstract contract WormholeIntegrationTest is Test {
         vm.selectFork(l2Fork);
 
         bytes memory encodedVM = WormholeRelayer.sign(messages[0], L2_WORMHOLE);
-        bytes32 hash = WormholeRelayer.hash(messages[0]);
+
+        // A Verifiable Message is not addressed to a Receiver Hub either. The other hub's decoder
+        // accepts it, and the Receiver Hub in the message is what keeps the other hub from
+        // running it.
+        (bool success, bytes memory returnData) =
+            WormholeRelayer.relay(address(otherReceiverHub), encodedVM);
+
+        assertFalse(success);
+        assertEq(
+            returnData,
+            abi.encodeWithSelector(IReceiverHub.NotToReceiverHub.selector, address(receiverHub))
+        );
+
+        // The very same bytes run on the Receiver Hub they are for.
+        (success,) = WormholeRelayer.relay(address(receiverHub), encodedVM);
+
+        assertTrue(success);
+        assertEq(target.callCount(), 1);
+        assertEq(target.lastData(), CALL_DATA);
+    }
+
+    function testRelayFailedCallIsReplayable() public {
+        vm.selectFork(l2Fork);
+
+        target.setRevert(true);
+
+        vm.selectFork(l1Fork);
+
+        Call[] memory calls = new Call[](1);
+        calls[0] = Call({target: address(target), value: 0, data: CALL_DATA});
+
+        MultichainAction[] memory actions = new MultichainAction[](1);
+        actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: calls});
+
+        bytes32 messageHash = keccak256(
+            MultichainMessages.encode({
+                messageId: MultichainMessages.messageIdAt(address(senderHub), 0),
+                receiverHub: address(receiverHub),
+                deadline: deadline,
+                action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
+            })
+        );
+
+        vm.recordLogs();
+
+        vm.prank(admin);
+        senderHub.sendMultichainActions(actions);
+
+        WormholeRelayer.Message[] memory messages =
+            WormholeRelayer.messages(vm.getRecordedLogs(), MAINNET_WORMHOLE);
+
+        assertEq(messages.length, 1);
+
+        vm.selectFork(l2Fork);
+
+        bytes memory encodedVM = WormholeRelayer.sign(messages[0], L2_WORMHOLE);
 
         (bool success, bytes memory returnData) =
             WormholeRelayer.relay(address(receiverHub), encodedVM);
@@ -525,13 +752,19 @@ abstract contract WormholeIntegrationTest is Test {
                 abi.encodeWithSelector(MockTarget.MockTargetRevert.selector, 0)
             )
         );
-        assertFalse(decoder.consumed(hash));
+        assertFalse(receiverHub.consumed(keccak256(messages[0].payload)));
         assertEq(target.callCount(), 0);
 
         target.setRevert(false);
 
         vm.expectEmit(address(receiverHub));
-        emit IReceiverHub.CallsReceived(bob, IWormholeCalls.wormholeCall.selector, address(decoder));
+        emit IReceiverHub.MultichainMessageReceived(
+            IWormholeCalls.wormholeCall.selector,
+            messageHash,
+            IReceiverHub.Disposition.CallsMade,
+            bob,
+            address(decoder)
+        );
 
         // Anyone can submit it again, for as long as it has not timed out.
         vm.prank(bob);
@@ -539,19 +772,27 @@ abstract contract WormholeIntegrationTest is Test {
 
         assertTrue(success);
         assertEq(returnData.length, 0);
-        assertTrue(decoder.consumed(hash));
+        assertTrue(receiverHub.consumed(keccak256(messages[0].payload)));
         assertEq(target.callCount(), 1);
         assertEq(target.lastData(), CALL_DATA);
 
-        // It cannot be submitted again once it has succeeded.
-        (success, returnData) = WormholeRelayer.relay(address(receiverHub), encodedVM);
+        // Submitted again once it has succeeded, it makes no calls.
+        vm.expectEmit(address(receiverHub));
+        emit IReceiverHub.MultichainMessageReceived(
+            IWormholeCalls.wormholeCall.selector,
+            keccak256(messages[0].payload),
+            IReceiverHub.Disposition.AlreadyConsumed,
+            address(this),
+            address(decoder)
+        );
 
-        assertFalse(success);
-        assertEq(returnData, abi.encodeWithSelector(WormholeError.AlreadyConsumed.selector));
+        (success,) = WormholeRelayer.relay(address(receiverHub), encodedVM);
+
+        assertTrue(success);
         assertEq(target.callCount(), 1);
     }
 
-    function testRelayAtTimeout() public {
+    function testRelayAtDeadline() public {
         Call[] memory calls = new Call[](1);
         calls[0] = Call({target: address(target), value: 0, data: CALL_DATA});
 
@@ -570,9 +811,9 @@ abstract contract WormholeIntegrationTest is Test {
 
         vm.selectFork(l2Fork);
 
-        // The timeout runs from the timestamp of the Ethereum block that published the message,
-        // on the remote chain's clock.
-        vm.warp(messages[0].timestamp + MSG_TIMEOUT);
+        // The Sender Hub sets the deadline from the timestamp of the Ethereum block that sent the
+        // message, and the Receiver Hub checks it on the remote chain's clock.
+        vm.warp(messages[0].timestamp + MESSAGE_TIMEOUT);
 
         (bool success,) = WormholeRelayer.relay(
             address(receiverHub), WormholeRelayer.sign(messages[0], L2_WORMHOLE)
@@ -601,29 +842,46 @@ abstract contract WormholeIntegrationTest is Test {
 
         vm.selectFork(l2Fork);
 
-        vm.warp(messages[0].timestamp + MSG_TIMEOUT + 1);
+        vm.warp(messages[0].timestamp + MESSAGE_TIMEOUT + 1);
 
         bytes memory encodedVM = WormholeRelayer.sign(messages[0], L2_WORMHOLE);
 
-        // The core has no notion of a message's age, the decoder does.
+        // The core has no notion of a message's age, the Receiver Hub does.
         (, bool valid,) = IWormhole(L2_WORMHOLE).parseAndVerifyVM(encodedVM);
 
         assertTrue(valid);
 
-        (bool success, bytes memory returnData) =
-            WormholeRelayer.relay(address(receiverHub), encodedVM);
-
-        assertFalse(success);
-        assertEq(returnData, abi.encodeWithSelector(WormholeError.Expired.selector));
-
-        // The timestamp is part of what the guardians sign, signing again does not renew it.
-        (success, returnData) = WormholeRelayer.relay(
-            address(receiverHub),
-            WormholeRelayer.sign(messages[0], guardianSetIndex, GUARDIANS - QUORUM, QUORUM)
+        // Past its deadline the message succeeds without its calls, and the receipt says so.
+        vm.expectEmit(address(receiverHub));
+        emit IReceiverHub.MultichainMessageReceived(
+            IWormholeCalls.wormholeCall.selector,
+            keccak256(messages[0].payload),
+            IReceiverHub.Disposition.Expired,
+            bob,
+            address(decoder)
         );
 
-        assertFalse(success);
-        assertEq(returnData, abi.encodeWithSelector(WormholeError.Expired.selector));
+        vm.prank(bob);
+        (bool success,) = WormholeRelayer.relay(address(receiverHub), encodedVM);
+
+        assertTrue(success);
+        assertEq(target.callCount(), 0);
+
+        // The message is not consumed, so relaying it again gives the same receipt.
+        assertFalse(receiverHub.consumed(keccak256(messages[0].payload)));
+
+        vm.expectEmit(address(receiverHub));
+        emit IReceiverHub.MultichainMessageReceived(
+            IWormholeCalls.wormholeCall.selector,
+            keccak256(messages[0].payload),
+            IReceiverHub.Disposition.Expired,
+            address(this),
+            address(decoder)
+        );
+
+        (success,) = WormholeRelayer.relay(address(receiverHub), encodedVM);
+
+        assertTrue(success);
         assertEq(target.callCount(), 0);
     }
 
@@ -635,7 +893,17 @@ abstract contract WormholeIntegrationTest is Test {
         impostor.setReenter(
             MAINNET_WORMHOLE,
             abi.encodeCall(
-                IWormhole.publishMessage, (0, abi.encode(L2_CHAIN_ID, calls), CONSISTENCY_LEVEL)
+                IWormhole.publishMessage,
+                (
+                    0,
+                    MultichainMessages.encode({
+                        messageId: 0,
+                        receiverHub: address(receiverHub),
+                        deadline: deadline,
+                        action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
+                    }),
+                    CONSISTENCY_LEVEL
+                )
             ),
             0
         );
@@ -651,7 +919,15 @@ abstract contract WormholeIntegrationTest is Test {
 
         assertEq(messages.length, 1);
         assertEq(messages[0].emitterAddress, bytes32(uint256(uint160(address(impostor)))));
-        assertEq(messages[0].payload, abi.encode(L2_CHAIN_ID, calls));
+        assertEq(
+            messages[0].payload,
+            MultichainMessages.encode({
+                messageId: 0,
+                receiverHub: address(receiverHub),
+                deadline: deadline,
+                action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
+            })
+        );
 
         vm.selectFork(l2Fork);
 
@@ -679,7 +955,16 @@ abstract contract WormholeIntegrationTest is Test {
 
         vm.prank(bob, bob);
         IWormhole(MAINNET_WORMHOLE)
-            .publishMessage(0, abi.encode(L2_CHAIN_ID, calls), CONSISTENCY_LEVEL);
+            .publishMessage(
+                0,
+                MultichainMessages.encode({
+                    messageId: 0,
+                    receiverHub: address(receiverHub),
+                    deadline: deadline,
+                    action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
+                }),
+                CONSISTENCY_LEVEL
+            );
 
         WormholeRelayer.Message[] memory messages =
             WormholeRelayer.messages(vm.getRecordedLogs(), MAINNET_WORMHOLE);
@@ -709,7 +994,17 @@ abstract contract WormholeIntegrationTest is Test {
         // An account at the Sender Hub's address on another chain, here the remote chain itself,
         // publishes what the Sender Hub would through that chain's core.
         vm.prank(address(senderHub));
-        IWormhole(L2_WORMHOLE).publishMessage(0, abi.encode(L2_CHAIN_ID, calls), CONSISTENCY_LEVEL);
+        IWormhole(L2_WORMHOLE)
+            .publishMessage(
+                0,
+                MultichainMessages.encode({
+                    messageId: 0,
+                    receiverHub: address(receiverHub),
+                    deadline: deadline,
+                    action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
+                }),
+                CONSISTENCY_LEVEL
+            );
 
         WormholeRelayer.Message[] memory messages =
             WormholeRelayer.messages(vm.getRecordedLogs(), L2_WORMHOLE);
@@ -717,7 +1012,15 @@ abstract contract WormholeIntegrationTest is Test {
         // Only the chain the guardians observed it on tells the message from the Sender Hub's.
         assertEq(messages.length, 1);
         assertEq(messages[0].emitterAddress, bytes32(uint256(uint160(address(senderHub)))));
-        assertEq(messages[0].payload, abi.encode(L2_CHAIN_ID, calls));
+        assertEq(
+            messages[0].payload,
+            MultichainMessages.encode({
+                messageId: 0,
+                receiverHub: address(receiverHub),
+                deadline: deadline,
+                action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
+            })
+        );
         assertEq(messages[0].emitterChainId, L2_WORMHOLE_CHAIN_ID);
         assertNotEq(messages[0].emitterChainId, MAINNET_WORMHOLE_CHAIN_ID);
 
@@ -785,7 +1088,12 @@ abstract contract WormholeIntegrationTest is Test {
             emitterAddress: bytes32(uint256(uint160(address(senderHub)))),
             sequence: IWormholeCore(MAINNET_WORMHOLE).nextSequence(address(senderHub)),
             consistencyLevel: CONSISTENCY_LEVEL,
-            payload: abi.encode(L2_CHAIN_ID, calls)
+            payload: MultichainMessages.encode({
+                messageId: 0,
+                receiverHub: address(receiverHub),
+                deadline: deadline,
+                action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
+            })
         });
 
         vm.selectFork(l2Fork);
@@ -848,7 +1156,12 @@ abstract contract WormholeIntegrationTest is Test {
             emitterAddress: messages[0].emitterAddress,
             sequence: messages[0].sequence,
             consistencyLevel: messages[0].consistencyLevel,
-            payload: abi.encode(L2_CHAIN_ID, forgedCalls)
+            payload: MultichainMessages.encode({
+                messageId: MultichainMessages.messageIdAt(address(senderHub), 0),
+                receiverHub: address(receiverHub),
+                deadline: deadline,
+                action: MultichainAction({chainId: L2_CHAIN_ID, calls: forgedCalls})
+            })
         });
 
         assertNotEq(WormholeRelayer.hash(forged), WormholeRelayer.hash(messages[0]));
@@ -869,7 +1182,7 @@ abstract contract WormholeIntegrationTest is Test {
             returnData,
             abi.encodeWithSelector(WormholeError.ParseVerifyVM.selector, "VM signature invalid")
         );
-        assertFalse(decoder.consumed(WormholeRelayer.hash(messages[0])));
+        assertFalse(receiverHub.consumed(keccak256(messages[0].payload)));
     }
 
     function testRelayAfterGuardianSetRotation() public {
@@ -917,18 +1230,18 @@ abstract contract WormholeIntegrationTest is Test {
         (bool success, bytes memory returnData) =
             WormholeRelayer.relay(address(receiverHub), encodedVM);
 
-        // After that the Verifiable Message is void, well within the decoder's timeout.
+        // After that the Verifiable Message is void, well before the message's deadline.
         assertFalse(success);
         assertEq(
             returnData,
             abi.encodeWithSelector(WormholeError.ParseVerifyVM.selector, "guardian set has expired")
         );
-        assertLt(vm.getBlockTimestamp(), messages[0].timestamp + MSG_TIMEOUT);
-        assertFalse(decoder.consumed(hash));
+        assertLt(vm.getBlockTimestamp(), messages[0].timestamp + MESSAGE_TIMEOUT);
+        assertFalse(receiverHub.consumed(keccak256(messages[0].payload)));
         assertEq(target.callCount(), 0);
 
         // The message is not, the new set can sign it, which changes the Verifiable Message but
-        // not the hash the decoder goes by.
+        // not the message.
         bytes memory resignedVM = WormholeRelayer.sign(messages[0], L2_WORMHOLE);
 
         (VerifiableMessage memory parsed, bool resignedValid,) =
@@ -941,7 +1254,7 @@ abstract contract WormholeIntegrationTest is Test {
         (success,) = WormholeRelayer.relay(address(receiverHub), resignedVM);
 
         assertTrue(success);
-        assertTrue(decoder.consumed(hash));
+        assertTrue(receiverHub.consumed(keccak256(messages[0].payload)));
         assertEq(target.callCount(), 1);
     }
 }
@@ -966,6 +1279,11 @@ contract WormholeAvalancheTest is
 /// @notice Sends one batch of multichain actions to every remote chain at once, through the one
 ///         Wormhole core on Ethereum, and relays each chain's message to its own fork.
 contract WormholeMultichainTest is Test {
+    uint256 internal constant MIN_MESSAGE_TIMEOUT = 7 days;
+    uint256 internal constant MESSAGE_TIMEOUT = 14 days;
+
+    uint256 internal deadline;
+
     struct Remote {
         uint256 chainId;
         uint256 fork;
@@ -991,9 +1309,13 @@ contract WormholeMultichainTest is Test {
     function setUp() public {
         l1Fork = vm.createSelectFork("mainnet", MAINNET_BLOCK);
 
+        // Every message the tests send leaves at the pinned mainnet block, so it carries this
+        // deadline.
+        deadline = block.timestamp + MESSAGE_TIMEOUT;
+
         vm.startPrank(admin);
-        senderHub = new SenderHub();
-        encoder = new WormholeEncoder(MAINNET_WORMHOLE, address(senderHub));
+        senderHub = new SenderHub(MIN_MESSAGE_TIMEOUT, MESSAGE_TIMEOUT);
+        encoder = new WormholeEncoder(MAINNET_WORMHOLE);
         vm.stopPrank();
 
         remotes.push();
@@ -1050,8 +1372,20 @@ contract WormholeMultichainTest is Test {
 
         for (uint256 i; i < 2; i++) {
             vm.expectEmit(address(senderHub));
-            emit ISenderHub.SendMultichainAction(
-                remotes[i].chainId, MAINNET_WORMHOLE, address(encoder)
+            emit ISenderHub.MultichainMessageSent(
+                remotes[i].chainId,
+                MAINNET_WORMHOLE,
+                keccak256(
+                    MultichainMessages.encode({
+                        messageId: MultichainMessages.messageIdAt(address(senderHub), i),
+                        receiverHub: address(remotes[i].receiverHub),
+                        deadline: deadline,
+                        action: MultichainAction({
+                            chainId: remotes[i].chainId, calls: actions[i].calls
+                        })
+                    })
+                ),
+                address(encoder)
             );
         }
 
@@ -1061,12 +1395,20 @@ contract WormholeMultichainTest is Test {
         WormholeRelayer.Message[] memory messages =
             WormholeRelayer.messages(vm.getRecordedLogs(), MAINNET_WORMHOLE);
 
-        // One core takes the messages for every chain, each names its chain in its payload.
+        // One core takes the messages for every chain, each bound to its chain in its message.
         assertEq(messages.length, 2);
 
         for (uint256 i; i < 2; i++) {
             assertEq(messages[i].sequence, sequence + i);
-            assertEq(messages[i].payload, abi.encode(remotes[i].chainId, actions[i].calls));
+            assertEq(
+                messages[i].payload,
+                MultichainMessages.encode({
+                    messageId: MultichainMessages.messageIdAt(address(senderHub), i),
+                    receiverHub: address(remotes[i].receiverHub),
+                    deadline: deadline,
+                    action: MultichainAction({chainId: remotes[i].chainId, calls: actions[i].calls})
+                })
+            );
 
             vm.selectFork(remotes[i].fork);
 
@@ -1075,8 +1417,21 @@ contract WormholeMultichainTest is Test {
             bytes memory encodedVM = WormholeRelayer.sign(messages[i], remotes[i].wormhole);
 
             vm.expectEmit(address(remotes[i].receiverHub));
-            emit IReceiverHub.CallsReceived(
-                address(this), IWormholeCalls.wormholeCall.selector, address(remotes[i].decoder)
+            emit IReceiverHub.MultichainMessageReceived(
+                IWormholeCalls.wormholeCall.selector,
+                keccak256(
+                    MultichainMessages.encode({
+                        messageId: MultichainMessages.messageIdAt(address(senderHub), i),
+                        receiverHub: address(remotes[i].receiverHub),
+                        deadline: deadline,
+                        action: MultichainAction({
+                            chainId: remotes[i].chainId, calls: actions[i].calls
+                        })
+                    })
+                ),
+                IReceiverHub.Disposition.CallsMade,
+                address(this),
+                address(remotes[i].decoder)
             );
 
             (bool success,) = WormholeRelayer.relay(address(remotes[i].receiverHub), encodedVM);
@@ -1109,7 +1464,7 @@ contract WormholeMultichainTest is Test {
         bytes memory encodedVM = WormholeRelayer.sign(messages[0], remotes[1].wormhole);
 
         // A Verifiable Message is not addressed to a chain, the core of any chain with that
-        // guardian set verifies it. The chain id in the payload is what keeps an action for one
+        // guardian set verifies it. The chain id in the message is what keeps an action for one
         // chain from running on another.
         (, bool valid,) = IWormhole(remotes[1].wormhole).parseAndVerifyVM(encodedVM);
 
@@ -1119,8 +1474,11 @@ contract WormholeMultichainTest is Test {
             WormholeRelayer.relay(address(remotes[1].receiverHub), encodedVM);
 
         assertFalse(success);
-        assertEq(returnData, abi.encodeWithSelector(WormholeError.NotToThisChain.selector));
-        assertFalse(remotes[1].decoder.consumed(WormholeRelayer.hash(messages[0])));
+        assertEq(
+            returnData,
+            abi.encodeWithSelector(IReceiverHub.NotToThisChain.selector, remotes[0].chainId)
+        );
+        assertFalse(remotes[1].receiverHub.consumed(keccak256(messages[0].payload)));
 
         vm.selectFork(remotes[0].fork);
 

@@ -27,25 +27,43 @@ struct MultichainAction {
 }
 
 interface IEncoder {
-    function encode(address receiverHub, MultichainAction calldata multichainAction)
-        external
-        returns (Call[] memory);
+    function encode(
+        uint256 chainId,
+        address receiverHub,
+        uint256 value,
+        bytes calldata multichainMessage
+    ) external returns (Call[] memory);
 }
 
 interface IDecoder {
-    function decode(address caller, bytes calldata data) external returns (Call[] memory);
+    function decode(address caller, bytes calldata data)
+        external
+        returns (bytes memory multichainMessage, bool ready);
 }
 ```
 
+Both interfaces carry the multichain message as the bytes the `SenderHub` encoded:
+
+```solidity
+abi.encode(messageId, receiverHub, deadline, action)
+```
+
+| Field         | Type               | Holds                                                                    |
+| ------------- | ------------------ | ------------------------------------------------------------------------ |
+| `messageId`   | `uint256`          | A number the `SenderHub` gives the message, which no other message has    |
+| `receiverHub` | `address`          | The `ReceiverHub` the message targets                                    |
+| `deadline`    | `uint256`          | The last timestamp at which the `ReceiverHub` makes the calls            |
+| `action`      | `MultichainAction` | The chain the message targets, and the calls for the `ReceiverHub` there |
+
 |           | `encode`                                           | `decode`                                         |
 | --------- | -------------------------------------------------- | ------------------------------------------------ |
-| Called by | `SenderHub`, once per action                       | `ReceiverHub`, once per message                  |
-| Takes     | The chain's `ReceiverHub` and the action           | The `ReceiverHub`'s caller and its full calldata |
-| Returns   | Calls to the bridge, with the Ether each one needs | The calls governance sent                        |
-| Reverts   | When the bridge cannot carry the action            | When the message is not from the `SenderHub`     |
+| Called by | `SenderHub`, once per action                       | `ReceiverHub`, once per delivery                 |
+| Takes     | The chain ID, its `ReceiverHub`, the calls' total value and the encoded message | The `ReceiverHub`'s caller and its full calldata |
+| Returns   | Calls to the bridge, with the Ether each one needs                              | The encoded message the `SenderHub` sent, and whether the hub should make the calls now |
+| Reverts   | When the bridge cannot carry the message                                        | When the message is not from the `SenderHub`     |
 
 Both interfaces also declare the errors every module shares. Errors only one bridge needs are in
-that module's own `CCIPError`, `WormholeError` or `FxError`.
+that module's own `CCIPError` or `WormholeError`.
 
 ## Principles
 
@@ -59,7 +77,7 @@ that module's own `CCIPError`, `WormholeError` or `FxError`.
 - **Encoders price the message.** A bridge call's value covers fees, gas and the Ether the action
   carries.
 - **Fail on Ethereum.** Encoders revert on what the bridge would drop or cannot carry.
-- **Stateless by default.** Only `WormholeDecoder` holds state, for replay protection.
+- **Modules keep no record of messages.** The `ReceiverHub` records which messages it has consumed.
 - **One action is one message.** Its calls run in order and atomically. Ordering between messages
   and retries are left to the bridge.
 - **Decoders are immutable.** Encoders have an owner only where routing or gas needs setting.

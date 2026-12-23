@@ -10,7 +10,9 @@ import {
     L1CrossDomainMessengerDecoder
 } from "src/modules/optimism-messenger/L1CrossDomainMessengerDecoder.sol";
 import {Call} from "src/types/Call.sol";
+import {MultichainAction} from "src/types/MultichainAction.sol";
 import {MockMessenger} from "test/mocks/MockMessenger.sol";
+import {MultichainMessages} from "test/utils/MultichainMessages.sol";
 
 contract L1CrossDomainMessengerDecoderFuzzTest is Test {
     /// @dev Sender the messenger holds while it is not relaying, which the mock treats as unset.
@@ -55,8 +57,16 @@ contract L1CrossDomainMessengerDecoderFuzzTest is Test {
             calls[i] = Call({target: vm.addr(i + 1), value: i, data: abi.encode(i)});
         }
 
-        bytes memory payload =
-            abi.encodeCall(ICrossDomainMessengerCalls.crossDomainMessengerCall, (calls));
+        bytes memory multichainMessage = MultichainMessages.encode({
+            messageId: 0,
+            receiverHub: receiverHub,
+            deadline: block.timestamp,
+            action: MultichainAction({chainId: block.chainid, calls: calls})
+        });
+
+        bytes memory payload = abi.encodeCall(
+            ICrossDomainMessengerCalls.crossDomainMessengerCall, (multichainMessage)
+        );
 
         address notReceiverHub = address(uint160(receiverHub) ^ 1);
         vm.assume(notReceiverHub != VM_ADDRESS);
@@ -75,15 +85,28 @@ contract L1CrossDomainMessengerDecoderFuzzTest is Test {
             decoder.decode(caller, payload);
         } else {
             vm.prank(receiverHub);
-            Call[] memory decoded = decoder.decode(caller, payload);
+            (bytes memory decoded, bool ready) = decoder.decode(caller, payload);
 
-            assertEq(decoded.length, callCount);
-            for (uint256 i; i < callCount; i++) {
-                assertEq(decoded[i].target, calls[i].target);
-                assertEq(decoded[i].value, calls[i].value);
-                assertEq(decoded[i].data, calls[i].data);
-            }
+            assertEq(decoded, multichainMessage);
+            assertTrue(ready);
         }
+    }
+
+    function testFuzzDecodeArbitraryMessage(bytes memory multichainMessage) public {
+        messenger.setXDomainMessageSender(senderHub);
+
+        L1CrossDomainMessengerDecoder decoder =
+            new L1CrossDomainMessengerDecoder(senderHub, fixedReceiverHub, address(messenger));
+
+        bytes memory payload = abi.encodeCall(
+            ICrossDomainMessengerCalls.crossDomainMessengerCall, (multichainMessage)
+        );
+
+        vm.prank(fixedReceiverHub);
+        (bytes memory decoded, bool ready) = decoder.decode(address(messenger), payload);
+
+        assertEq(decoded, multichainMessage);
+        assertTrue(ready);
     }
 
     function testFuzzDecodeShortCalldata(bytes calldata data) public {

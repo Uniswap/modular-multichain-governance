@@ -3,7 +3,6 @@ pragma solidity ^0.8.37;
 
 import {IFxMessageProcessor} from "src/interfaces/bridges/IFxMessageProcessor.sol";
 import {IDecoder} from "src/interfaces/modules/IDecoder.sol";
-import {Call} from "src/types/Call.sol";
 
 /// @title Polygon Fx Decoder.
 /// @notice Decodes message on Polygon from the FxRoot to FxChild system.
@@ -26,8 +25,10 @@ contract FxDecoder is IDecoder {
     /// @notice Decodes a message from Polygon's FxChild contract.
     /// @param caller Account that called the Receiver Hub. MUST be the FxChild.
     /// @param data Data encoded in `processMessageFromRoot` from FxChild.
-    /// @return Decoded call array.
-    function decode(address caller, bytes calldata data) public view returns (Call[] memory) {
+    /// @return Encoded multichain message, as SenderHub sent it.
+    /// @return Always true, so the Receiver Hub never logs a message from this decoder as
+    ///         `Pending`.
+    function decode(address caller, bytes calldata data) public view returns (bytes memory, bool) {
         require(msg.sender == RECEIVER_HUB, CallerNotReceiverHub());
         require(caller == FX_CHILD, InvalidReceiverHubCaller());
         require(data.length >= 4, CalldataTooShort());
@@ -36,12 +37,10 @@ contract FxDecoder is IDecoder {
         require(selector == IFxMessageProcessor.processMessageFromRoot.selector, InvalidSelector());
 
         bytes calldata encodedMessageFromRoot = data[4:];
-        (, address rootMessageSender, bytes memory encodedCalls) =
+        (, address rootMessageSender, bytes memory multichainMessage) =
             abi.decode(encodedMessageFromRoot, (uint256, address, bytes));
         require(rootMessageSender == SENDER_HUB, NotFromSenderHub());
 
-        Call[] memory calls = abi.decode(encodedCalls, (Call[]));
-
-        return calls;
+        return (multichainMessage, true);
     }
 }

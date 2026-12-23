@@ -3,18 +3,21 @@ pragma solidity ^0.8.37;
 
 import {IEncoder} from "src/interfaces/modules/IEncoder.sol";
 import {Call} from "src/types/Call.sol";
-import {MultichainAction} from "src/types/MultichainAction.sol";
 
 contract MockEncoder is IEncoder {
     Call[] internal _returnCalls;
-    Call[] internal _lastCalls;
 
     bool public shouldRevert;
     bytes public revertData;
 
+    address public reenterTarget;
+    bytes public reenterData;
+
     uint256 public encodeCount;
-    address public lastReceiverHub;
     uint256 public lastChainId;
+    address public lastReceiverHub;
+    uint256 public lastValue;
+    bytes public lastMultichainMessage;
 
     function setReturnCalls(Call[] memory calls) external {
         delete _returnCalls;
@@ -30,18 +33,22 @@ contract MockEncoder is IEncoder {
         revertData = data;
     }
 
+    /// @notice Calls `target` with `data` from the next `encode`, once.
+    function setReenter(address target, bytes memory data) external {
+        reenterTarget = target;
+        reenterData = data;
+    }
+
     function returnCalls() external view returns (Call[] memory) {
         return _returnCalls;
     }
 
-    function lastCalls() external view returns (Call[] memory) {
-        return _lastCalls;
-    }
-
-    function encode(address receiverHub, MultichainAction calldata multichainAction)
-        external
-        returns (Call[] memory)
-    {
+    function encode(
+        uint256 chainId,
+        address receiverHub,
+        uint256 value,
+        bytes calldata multichainMessage
+    ) external returns (Call[] memory) {
         if (shouldRevert) {
             bytes memory data = revertData;
             if (data.length == 0) revert();
@@ -51,18 +58,16 @@ contract MockEncoder is IEncoder {
         }
 
         encodeCount += 1;
+        lastChainId = chainId;
         lastReceiverHub = receiverHub;
-        lastChainId = multichainAction.chainId;
+        lastValue = value;
+        lastMultichainMessage = multichainMessage;
 
-        delete _lastCalls;
-        for (uint256 i; i < multichainAction.calls.length; i++) {
-            _lastCalls.push(
-                Call({
-                    target: multichainAction.calls[i].target,
-                    value: multichainAction.calls[i].value,
-                    data: multichainAction.calls[i].data
-                })
-            );
+        address target = reenterTarget;
+        if (target != address(0x00)) {
+            reenterTarget = address(0x00);
+            (bool success,) = target.call(reenterData);
+            require(success);
         }
 
         return _returnCalls;

@@ -10,7 +10,9 @@ import {
     L1CrossDomainMessengerDecoder
 } from "src/modules/optimism-messenger/L1CrossDomainMessengerDecoder.sol";
 import {Call} from "src/types/Call.sol";
+import {MultichainAction} from "src/types/MultichainAction.sol";
 import {MockMessenger} from "test/mocks/MockMessenger.sol";
+import {MultichainMessages} from "test/utils/MultichainMessages.sol";
 
 contract L1CrossDomainMessengerDecoderTest is Test {
     L1CrossDomainMessengerDecoder internal decoder;
@@ -20,8 +22,6 @@ contract L1CrossDomainMessengerDecoderTest is Test {
     address internal senderHub = vm.addr(2);
     address internal receiverHub = vm.addr(3);
     address internal callTargetA = vm.addr(4);
-    address internal callTargetB = vm.addr(5);
-    address internal callTargetC = vm.addr(6);
     address internal codelessMessenger = vm.addr(7);
 
     address internal aliasedSenderHub;
@@ -29,12 +29,9 @@ contract L1CrossDomainMessengerDecoderTest is Test {
     uint160 internal constant OP_STACK_ALIAS = uint160(0x1111000000000000000000000000000000001111);
 
     uint256 internal constant FIRST_VALUE = 1 ether;
-    uint256 internal constant THIRD_VALUE = 3 ether;
 
     bytes4 internal constant WRONG_SELECTOR = 0x11223344;
 
-    bytes internal constant FIRST_DATA = hex"01";
-    bytes internal constant SECOND_DATA = hex"0202";
     bytes internal constant CALL_DATA = hex"dead";
     bytes internal constant SHORT_PAYLOAD = hex"112233";
     bytes internal constant GARBAGE_TAIL = hex"deadbeef";
@@ -59,84 +56,104 @@ contract L1CrossDomainMessengerDecoderTest is Test {
     function testDecode() public {
         Call[] memory calls = new Call[](1);
         calls[0] = Call({target: callTargetA, value: FIRST_VALUE, data: CALL_DATA});
+        bytes memory multichainMessage = MultichainMessages.encode({
+            messageId: 0,
+            receiverHub: receiverHub,
+            deadline: block.timestamp,
+            action: MultichainAction({chainId: block.chainid, calls: calls})
+        });
 
         vm.prank(receiverHub);
-        Call[] memory decoded = decoder.decode(
+        (bytes memory decoded, bool ready) = decoder.decode(
             address(messenger),
-            abi.encodeCall(ICrossDomainMessengerCalls.crossDomainMessengerCall, (calls))
+            abi.encodeCall(ICrossDomainMessengerCalls.crossDomainMessengerCall, (multichainMessage))
         );
 
-        assertEq(decoded.length, 1);
-        assertEq(decoded[0].target, callTargetA);
-        assertEq(decoded[0].value, FIRST_VALUE);
-        assertEq(decoded[0].data, CALL_DATA);
+        assertEq(decoded, multichainMessage);
+        assertTrue(ready);
     }
 
-    function testDecodeEmptyCalls() public {
-        Call[] memory calls = new Call[](0);
+    function testDecodeEmptyMessage() public {
+        bytes memory multichainMessage = "";
 
         vm.prank(receiverHub);
-        Call[] memory decoded = decoder.decode(
+        (bytes memory decoded, bool ready) = decoder.decode(
             address(messenger),
-            abi.encodeCall(ICrossDomainMessengerCalls.crossDomainMessengerCall, (calls))
+            abi.encodeCall(ICrossDomainMessengerCalls.crossDomainMessengerCall, (multichainMessage))
         );
 
-        assertEq(decoded.length, 0);
+        assertEq(decoded, multichainMessage);
+        assertTrue(ready);
     }
 
-    function testDecodeMultipleCalls() public {
-        Call[] memory calls = new Call[](3);
-        calls[0] = Call({target: callTargetA, value: FIRST_VALUE, data: FIRST_DATA});
-        calls[1] = Call({target: callTargetB, value: 0, data: SECOND_DATA});
-        calls[2] = Call({target: callTargetC, value: THIRD_VALUE, data: ""});
+    function testDecodeCarriesMessageVerbatim() public {
+        bytes memory multichainMessage = hex"deadbeefdeadbeefdeadbeefdeadbeefdeadbeef01";
 
         vm.prank(receiverHub);
-        Call[] memory decoded = decoder.decode(
+        (bytes memory decoded, bool ready) = decoder.decode(
             address(messenger),
-            abi.encodeCall(ICrossDomainMessengerCalls.crossDomainMessengerCall, (calls))
+            abi.encodeCall(ICrossDomainMessengerCalls.crossDomainMessengerCall, (multichainMessage))
         );
 
-        assertEq(decoded.length, 3);
-        for (uint256 i; i < 3; i++) {
-            assertEq(decoded[i].target, calls[i].target);
-            assertEq(decoded[i].value, calls[i].value);
-            assertEq(decoded[i].data, calls[i].data);
-        }
+        assertEq(decoded, multichainMessage);
+        assertTrue(ready);
     }
 
     function testDecodeCallerNotReceiverHub() public {
-        Call[] memory calls = new Call[](0);
+        bytes memory multichainMessage = MultichainMessages.encode({
+            messageId: 0,
+            receiverHub: receiverHub,
+            deadline: block.timestamp,
+            action: MultichainAction({chainId: block.chainid, calls: new Call[](0)})
+        });
 
         vm.prank(bob);
         vm.expectRevert(IDecoder.CallerNotReceiverHub.selector);
         decoder.decode(
             address(messenger),
-            abi.encodeCall(ICrossDomainMessengerCalls.crossDomainMessengerCall, (calls))
+            abi.encodeCall(ICrossDomainMessengerCalls.crossDomainMessengerCall, (multichainMessage))
         );
     }
 
     function testDecodeInvalidReceiverHubCaller() public {
-        Call[] memory calls = new Call[](0);
+        bytes memory multichainMessage = MultichainMessages.encode({
+            messageId: 0,
+            receiverHub: receiverHub,
+            deadline: block.timestamp,
+            action: MultichainAction({chainId: block.chainid, calls: new Call[](0)})
+        });
 
         vm.prank(receiverHub);
         vm.expectRevert(IDecoder.InvalidReceiverHubCaller.selector);
         decoder.decode(
-            bob, abi.encodeCall(ICrossDomainMessengerCalls.crossDomainMessengerCall, (calls))
+            bob,
+            abi.encodeCall(ICrossDomainMessengerCalls.crossDomainMessengerCall, (multichainMessage))
         );
     }
 
     function testDecodeCallerIsSenderHub() public {
-        Call[] memory calls = new Call[](0);
+        bytes memory multichainMessage = MultichainMessages.encode({
+            messageId: 0,
+            receiverHub: receiverHub,
+            deadline: block.timestamp,
+            action: MultichainAction({chainId: block.chainid, calls: new Call[](0)})
+        });
 
         vm.prank(receiverHub);
         vm.expectRevert(IDecoder.InvalidReceiverHubCaller.selector);
         decoder.decode(
-            senderHub, abi.encodeCall(ICrossDomainMessengerCalls.crossDomainMessengerCall, (calls))
+            senderHub,
+            abi.encodeCall(ICrossDomainMessengerCalls.crossDomainMessengerCall, (multichainMessage))
         );
     }
 
     function testDecodeCallerIsAliasedSenderHub() public {
-        Call[] memory calls = new Call[](0);
+        bytes memory multichainMessage = MultichainMessages.encode({
+            messageId: 0,
+            receiverHub: receiverHub,
+            deadline: block.timestamp,
+            action: MultichainAction({chainId: block.chainid, calls: new Call[](0)})
+        });
 
         // A deposit the Sender Hub makes on the portal directly reaches the Receiver Hub from its
         // alias, which this decoder does not accept.
@@ -144,47 +161,62 @@ contract L1CrossDomainMessengerDecoderTest is Test {
         vm.expectRevert(IDecoder.InvalidReceiverHubCaller.selector);
         decoder.decode(
             aliasedSenderHub,
-            abi.encodeCall(ICrossDomainMessengerCalls.crossDomainMessengerCall, (calls))
+            abi.encodeCall(ICrossDomainMessengerCalls.crossDomainMessengerCall, (multichainMessage))
         );
     }
 
     function testDecodeNotFromSenderHub() public {
         messenger.setXDomainMessageSender(bob);
 
-        Call[] memory calls = new Call[](0);
+        bytes memory multichainMessage = MultichainMessages.encode({
+            messageId: 0,
+            receiverHub: receiverHub,
+            deadline: block.timestamp,
+            action: MultichainAction({chainId: block.chainid, calls: new Call[](0)})
+        });
 
         vm.prank(receiverHub);
         vm.expectRevert(IDecoder.NotFromSenderHub.selector);
         decoder.decode(
             address(messenger),
-            abi.encodeCall(ICrossDomainMessengerCalls.crossDomainMessengerCall, (calls))
+            abi.encodeCall(ICrossDomainMessengerCalls.crossDomainMessengerCall, (multichainMessage))
         );
     }
 
     function testDecodeFromAliasedSenderHub() public {
         messenger.setXDomainMessageSender(aliasedSenderHub);
 
-        Call[] memory calls = new Call[](0);
+        bytes memory multichainMessage = MultichainMessages.encode({
+            messageId: 0,
+            receiverHub: receiverHub,
+            deadline: block.timestamp,
+            action: MultichainAction({chainId: block.chainid, calls: new Call[](0)})
+        });
 
         // The messenger reports the L1 sender as is, an aliased Sender Hub is another account.
         vm.prank(receiverHub);
         vm.expectRevert(IDecoder.NotFromSenderHub.selector);
         decoder.decode(
             address(messenger),
-            abi.encodeCall(ICrossDomainMessengerCalls.crossDomainMessengerCall, (calls))
+            abi.encodeCall(ICrossDomainMessengerCalls.crossDomainMessengerCall, (multichainMessage))
         );
     }
 
     function testDecodeMessengerNotRelaying() public {
         messenger.clearXDomainMessageSender();
 
-        Call[] memory calls = new Call[](0);
+        bytes memory multichainMessage = MultichainMessages.encode({
+            messageId: 0,
+            receiverHub: receiverHub,
+            deadline: block.timestamp,
+            action: MultichainAction({chainId: block.chainid, calls: new Call[](0)})
+        });
 
         vm.prank(receiverHub);
         vm.expectRevert("CrossDomainMessenger: xDomainMessageSender is not set");
         decoder.decode(
             address(messenger),
-            abi.encodeCall(ICrossDomainMessengerCalls.crossDomainMessengerCall, (calls))
+            abi.encodeCall(ICrossDomainMessengerCalls.crossDomainMessengerCall, (multichainMessage))
         );
     }
 
@@ -192,7 +224,12 @@ contract L1CrossDomainMessengerDecoderTest is Test {
         L1CrossDomainMessengerDecoder codeless =
             new L1CrossDomainMessengerDecoder(senderHub, receiverHub, codelessMessenger);
 
-        Call[] memory calls = new Call[](0);
+        bytes memory multichainMessage = MultichainMessages.encode({
+            messageId: 0,
+            receiverHub: receiverHub,
+            deadline: block.timestamp,
+            action: MultichainAction({chainId: block.chainid, calls: new Call[](0)})
+        });
 
         assertEq(codelessMessenger.code.length, 0);
 
@@ -203,7 +240,9 @@ contract L1CrossDomainMessengerDecoderTest is Test {
                     IDecoder.decode,
                     (
                         codelessMessenger,
-                        abi.encodeCall(ICrossDomainMessengerCalls.crossDomainMessengerCall, (calls))
+                        abi.encodeCall(
+                            ICrossDomainMessengerCalls.crossDomainMessengerCall, (multichainMessage)
+                        )
                     )
                 )
             );
@@ -238,12 +277,17 @@ contract L1CrossDomainMessengerDecoderTest is Test {
     }
 
     function testDecodeInvalidSelector() public {
-        Call[] memory calls = new Call[](0);
+        bytes memory multichainMessage = MultichainMessages.encode({
+            messageId: 0,
+            receiverHub: receiverHub,
+            deadline: block.timestamp,
+            action: MultichainAction({chainId: block.chainid, calls: new Call[](0)})
+        });
 
         vm.prank(receiverHub);
         vm.expectRevert(IDecoder.InvalidSelector.selector);
         decoder.decode(
-            address(messenger), abi.encodeWithSelector(WRONG_SELECTOR, abi.encode(calls))
+            address(messenger), abi.encodeWithSelector(WRONG_SELECTOR, multichainMessage)
         );
     }
 

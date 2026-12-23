@@ -15,22 +15,23 @@ call. One `InboxEncoder` on Ethereum serves every Orbit chain, and each of those
 
 ![Arbitrum Orbit message flow](assets/arbitrum-orbit.svg)
 
-**Sending.** `InboxEncoder.encode` sums the values of the action's calls, adds the gas value
+**Sending.** `InboxEncoder.encode` takes the sum of the action's call values, adds the gas value
 `gasLimit * maxFeePerGas + maxSubmissionCost`, and returns one bridge call:
 `Inbox.createRetryableTicket` with the arguments below and that total as its value. The `SenderHub`
-makes that call, so it is the sender the `Inbox` records. `encode` reverts with `InvalidReceiverHub`
-if the `ReceiverHub` is the zero address, and with `BridgeNotSet` if the chain ID has no `Inbox`.
+makes that call, so it is the sender the `Inbox` records. `encode` reverts with `BridgeNotSet` if
+the chain ID has no `Inbox`, and with `MessageTooLarge` if the ticket would be over the
+[size limit](#size-limits).
 
 | Argument                 | Value                                                    |
 | ------------------------ | -------------------------------------------------------- |
 | `to`                     | `receiverHub`                                            |
-| `l2CallValue`            | Sum of the calls' values                                 |
+| `l2CallValue`            | `value`, the sum of the calls' values                    |
 | `maxSubmissionCost`      | `maxSubmissionCost`, set by the encoder's owner          |
 | `excessFeeRefundAddress` | `TIMELOCK`, set when the encoder is deployed             |
 | `callValueRefundAddress` | `TIMELOCK`                                               |
 | `gasLimit`               | `gasLimit`, set by the encoder's owner                   |
 | `maxFeePerGas`           | `maxFeePerGas`, set by the encoder's owner               |
-| `data`                   | `abi.encodeCall(arbitrumCall, (multichainAction.calls))` |
+| `data`                   | `abi.encodeCall(arbitrumCall, (multichainMessage))`      |
 
 **In transit.** The `Inbox` adds the alias offset, `0x1111000000000000000000000000000000001111`, to
 the `SenderHub`'s address and to both refund addresses, then enqueues the ticket on the chain's
@@ -38,9 +39,9 @@ the `SenderHub`'s address and to both refund addresses, then enqueues the ticket
 sent to the `ReceiverHub` from the `SenderHub`'s alias with the ticket's call value and gas limit.
 
 **Receiving.** The `ReceiverHub` has no `arbitrumCall` function. Its fallback passes the call to the
-decoder registered under the `arbitrumCall` selector, `0xc9216d13`. The `InboxDecoder` runs the
-checks below in order, then returns `abi.decode(data[4:], (Call[]))`. The `ReceiverHub` makes each
-call in order, and the whole message reverts with `CallFail` if one fails.
+decoder registered under the `arbitrumCall` selector, `0x33e52535`. The `InboxDecoder` runs the
+checks below in order, then returns the message, `abi.decode(data[4:], (bytes))`. The `ReceiverHub`
+decodes it and makes each call in order, and the whole message reverts with `CallFail` if one fails.
 
 | Check                                                   | Error                                 |
 | ------------------------------------------------------- | ------------------------------------- |
@@ -53,41 +54,48 @@ call in order, and the whole message reverts with `CallFail` if one fails.
 How Arbitrum Orbit handles each item in [Bridge Details](./bridge-details.md), and what the module
 does about it. The sections below add only what the table cannot hold.
 
-| Topic              | Arbitrum Orbit                          | Module                                          |
-| ------------------ | --------------------------------------- | ----------------------------------------------- |
-| Encoding Mechanism | `createRetryableTicket` in, `data` out  | Encoder wraps the calls, decoder unwraps them   |
-| Size limits        | `117_964` bytes, `288` of them overhead | No check, the `Inbox` reverts on `DataTooLarge` |
-| Authentication     | Caller on L2 is the L1 sender's alias   | Decoder removes the alias, checks the sender    |
-| Routing            | One `Inbox` per chain                   | Encoder maps EIP-155 chain ID's to `Inbox`es    |
-| Fees               | Submission fee and L2 gas, on L1 send   | Encoder adds its gas value to the call value    |
-| Value              | Carried, in escrow while a ticket fails | Encoder sums the calls' values                  |
-| Sequencing         | In `Inbox` order, until a ticket fails  | Not enforced                                    |
-| Replay Protection  | Yes, a ticket's call succeeds once      | Decoder holds no state                          |
-| Expiry             | 7 days                                  | Decoder sets none                               |
-| Retries            | Ticket stays live on L2                 | Outside the module                              |
+| Topic              | Arbitrum Orbit                          | Module                                           |
+| ------------------ | --------------------------------------- | ------------------------------------------------ |
+| Encoding Mechanism | `createRetryableTicket` in, `data` out  | Encoder wraps the message, decoder unwraps it    |
+| Size limits        | `117_964` bytes, `288` of them overhead | Encoder reverts with `MessageTooLarge`           |
+| Authentication     | Caller on L2 is the L1 sender's alias   | Decoder removes the alias, checks the sender     |
+| Routing            | One `Inbox` per chain                   | Encoder maps EIP-155 chain ID's to `Inbox`es     |
+| Fees               | Submission fee and L2 gas, on L1 send   | Encoder adds its gas value to the call value     |
+| Value              | Carried, in escrow while a ticket fails | Encoder carries the sum of the calls' values     |
+| Sequencing         | In `Inbox` order, until a ticket fails  | Not enforced                                     |
+| Replay Protection  | Yes, a ticket's call succeeds once      | Decoder holds no state                           |
+| Expiry             | 7 days                                  | `ReceiverHub` skips the calls after the deadline |
+| Retries            | Ticket stays live on L2                 | Outside the module                               |
 
 ### Encoding Mechanism
 
 The Orbit chain sends `data` to the `ReceiverHub` as calldata with nothing added, so the message
-has no intrinsic selector. The module defines `arbitrumCall(Call[])` in `IArbitrumCalls`, and the
-encoder puts its selector in front of the calls so the `ReceiverHub` can dispatch on it. No
+has no intrinsic selector. The module defines `arbitrumCall(bytes)` in `IArbitrumCalls`, and the
+encoder puts its selector in front of the message so the `ReceiverHub` can dispatch on it. No
 contract implements the function.
 
-Before any message is sent, the `ReceiverHub` needs `setDecoder(0xc9216d13, decoder)`.
+Before any message is sent, the `ReceiverHub` needs `setDecoder(0x33e52535, decoder)`.
 
 ### Size limits
 
-| Part                                                           |     Bytes |
-| -------------------------------------------------------------- | --------: |
-| Ticket header (nine 32 byte words)                             |     `288` |
-| Left for `data`                                                | `117_676` |
-| The `arbitrumCall` selector                                    |       `4` |
-| ABI encoding of a single call, before its calldata             |     `224` |
-| Most calldata a single call can carry, padded to 32 byte words | `117_440` |
-| Total message limit (`Inbox.maxDataSize`)                      | `117_964` |
+| Part                                                                  |     Bytes |
+| --------------------------------------------------------------------- | --------: |
+| Ticket header (nine 32 byte words)                                    |     `288` |
+| Left for `data`                                                       | `117_676` |
+| The `arbitrumCall` selector                                           |       `4` |
+| Offset and length of the `multichainMessage` argument                 |      `64` |
+| ABI encoding of a multichain message of one call, before its calldata |     `384` |
+| Most calldata a single call can carry, padded to 32 byte words        | `117_216` |
+| Total message limit (`Inbox.maxDataSize`)                             | `117_964` |
 
-For an oversized message the `Inbox` reverts with `DataTooLarge`, which reverts the whole
-`sendMultichainActions` batch. Nothing is truncated.
+The encoder reverts with `MessageTooLarge` if the ticket would be over `MAX_DATA_SIZE`, `117_964`
+bytes, which reverts the whole `sendMultichainActions` batch. It counts `356` bytes around the
+message (the ticket header, the selector, and the offset and length) and the message padded to 32
+byte words.
+
+`MAX_DATA_SIZE` is a constant on the encoder, the same for every chain it serves. The `Inbox` checks
+its own `maxDataSize` too and reverts with `DataTooLarge`, so an `Inbox` that takes less still
+reverts the batch. Nothing is truncated.
 
 ### Authentication
 
@@ -107,6 +115,10 @@ Each Orbit chain has its own `Inbox` on Ethereum, and a ticket sent to it reache
 The encoder's owner maps each EIP-155 chain ID to its `Inbox` with `setInbox`. The encoder cannot
 check that an `Inbox` belongs to the chain ID it is set under.
 
+An Orbit chain with a custom gas token takes tickets through an `ERC20Inbox`, whose
+`createRetryableTicket` is not payable and takes an extra fee argument. The encoder encodes only the
+`Inbox` call, so it does not support those chains.
+
 ### Fees
 
 A ticket pays two fees, both in Ether and both on L1 send.
@@ -120,7 +132,7 @@ A ticket pays two fees, both in Ether and both on L1 send.
 
 The encoder does not quote anything. `gasLimit`, `maxFeePerGas` and `maxSubmissionCost` are storage
 on the encoder, set by its owner with `setGasParameters`, and one set applies to every chain the
-encoder serves. See [Gas Estimation](./gas-estimation.md) for sizing `gasLimit`.
+encoder serves.
 
 The `SenderHub` pays the call values and the gas value from the Ether the `Timelock` sends with
 `sendMultichainActions`. Too little reverts the whole batch with `CallFail`. Any excess stays on the
@@ -142,8 +154,9 @@ every unit of `gasLimit`, and the gas the call did not use.
 ### Value
 
 The encoder sets `l2CallValue` to the sum of the calls' values and adds it to the value of the
-bridge call. On L2 the value arrives with the call to the `ReceiverHub`, which passes each call its
-own value and keeps none.
+bridge call. On L2 the value arrives with the call to the `ReceiverHub`. If the hub makes
+the calls, it passes each call its own value and keeps none. If the message is past its `deadline`
+or already consumed, the hub makes no calls and keeps all of the value.
 
 While a ticket is live after a failed attempt, its call value is held in the ticket's escrow, not
 on the `ReceiverHub` and not on the `SenderHub`'s alias. If the ticket is canceled or expires, the
@@ -159,7 +172,8 @@ value goes to `callValueRefundAddress`, the `Timelock`'s alias.
   identical actions in one batch are two tickets and both execute.
 - **Expiry.** A ticket that is still live 7 days after it is submitted expires
   (`ArbRetryableTx.getLifetime()` returns `604_800` seconds on Arbitrum One at the pinned block).
-  The action then has to be sent again from L1.
+  The action then has to be sent again from L1. If a ticket outlives the message's `deadline`,
+  redeeming it succeeds without making the calls, and its call value goes to the `ReceiverHub`.
 
 ### Retries
 
@@ -188,7 +202,7 @@ L2, where anyone can retry by calling `ArbRetryableTx.redeem` with gas of their 
 **Sending.** Each of these reverts the whole `sendMultichainActions` batch. The `Inbox`'s errors
 arrive inside `CallFail`.
 
-- The `ReceiverHub` is the zero address (`InvalidReceiverHub`).
+- The chain has no `ReceiverHub` set on the `SenderHub` (`ReceiverHubNotSet`).
 - The chain ID has no `Inbox` set (`BridgeNotSet`).
 - The `SenderHub` has too little Ether for the call values and the gas value (`CallFail`).
 - `maxSubmissionCost` is below the submission fee, as it is when the gas parameters were never set
@@ -196,7 +210,7 @@ arrive inside `CallFail`.
 - `gasLimit` or `maxFeePerGas` is `1`, a value the `Inbox` reserves (`RetryableData` from the
   `Inbox`).
 - `gasLimit` does not fit in 64 bits (`GasLimitTooLarge` from the `Inbox`).
-- The ticket is over `117_964` bytes (`DataTooLarge` from the `Inbox`).
+- The ticket would be over `117_964` bytes (`MessageTooLarge`).
 
 **Receiving.** Each of these leaves the ticket live on L2, open to [retry](#retries), unless it
 says otherwise.

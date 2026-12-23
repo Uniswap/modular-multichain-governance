@@ -8,6 +8,7 @@ import {EVM2AnyMessage, EVMTokenAmount, IRouterClient} from "src/modules/ccip/IR
 import {Call} from "src/types/Call.sol";
 import {MultichainAction} from "src/types/MultichainAction.sol";
 import {MockRouter} from "test/mocks/MockRouter.sol";
+import {MultichainMessages} from "test/utils/MultichainMessages.sol";
 
 contract CCIPEncoderFuzzTest is Test {
     address internal admin = vm.addr(101);
@@ -73,21 +74,25 @@ contract CCIPEncoderFuzzTest is Test {
         vm.prank(admin);
         encoder.setCcipChainSelector(chainId, ccipChainSelector);
 
-        MultichainAction memory action;
-        action.chainId = chainId;
-        action.calls = new Call[](callCount);
+        Call[] memory calls = new Call[](callCount);
         for (uint256 i; i < callCount; i++) {
-            action.calls[i] = Call({target: vm.addr(i + 1), value: 0, data: abi.encode(i)});
+            calls[i] = Call({target: vm.addr(i + 1), value: 0, data: abi.encode(i)});
         }
+        bytes memory multichainMessage = MultichainMessages.encode({
+            messageId: 0,
+            receiverHub: receiverHub,
+            deadline: block.timestamp,
+            action: MultichainAction({chainId: chainId, calls: calls})
+        });
 
-        Call[] memory bridgeCalls = encoder.encode(receiverHub, action);
+        Call[] memory bridgeCalls = encoder.encode(chainId, receiverHub, 0, multichainMessage);
 
         EVM2AnyMessage memory expected = EVM2AnyMessage({
             receiver: abi.encode(receiverHub),
-            data: abi.encode(action.calls),
+            data: multichainMessage,
             tokenAmounts: new EVMTokenAmount[](0),
             feeToken: address(0x00),
-            extraArgs: abi.encodeWithSelector(GENERIC_EXTRA_ARGS_V2, uint256(2_000_000), false)
+            extraArgs: abi.encodeWithSelector(GENERIC_EXTRA_ARGS_V2, uint256(2_000_000), true)
         });
 
         assertEq(bridgeCalls.length, 1);
@@ -99,12 +104,47 @@ contract CCIPEncoderFuzzTest is Test {
         );
     }
 
-    function testFuzzEncodeInvalidCallValue(uint256 callCount, uint256 badIndex, uint256 badValue)
-        public
-    {
-        callCount = bound(callCount, 1, 8);
-        badIndex = bound(badIndex, 0, callCount - 1);
-        badValue = bound(badValue, 1, type(uint256).max);
+    function testFuzzEncodeCarriesMessageVerbatim(
+        address receiverHub,
+        uint256 chainId,
+        uint64 ccipChainSelector,
+        uint256 fee,
+        bytes calldata multichainMessage
+    ) public {
+        if (receiverHub == address(0x00)) {
+            receiverHub = fixedReceiverHub;
+        }
+
+        fee = bound(fee, 0, 100 ether);
+
+        MockRouter router = new MockRouter();
+        router.setFee(fee);
+
+        vm.prank(admin);
+        CCIPEncoder encoder = new CCIPEncoder(address(router));
+
+        vm.prank(admin);
+        encoder.setCcipChainSelector(chainId, ccipChainSelector);
+
+        Call[] memory bridgeCalls = encoder.encode(chainId, receiverHub, 0, multichainMessage);
+
+        EVM2AnyMessage memory expected = EVM2AnyMessage({
+            receiver: abi.encode(receiverHub),
+            data: multichainMessage,
+            tokenAmounts: new EVMTokenAmount[](0),
+            feeToken: address(0x00),
+            extraArgs: abi.encodeWithSelector(GENERIC_EXTRA_ARGS_V2, uint256(2_000_000), true)
+        });
+
+        assertEq(
+            bridgeCalls[0].data,
+            abi.encodeCall(IRouterClient.ccipSend, (ccipChainSelector, expected))
+        );
+    }
+
+    function testFuzzEncodeInvalidCallValue(uint256 callCount, uint256 value) public {
+        callCount = bound(callCount, 0, 8);
+        value = bound(value, 1, type(uint256).max);
 
         MockRouter router = new MockRouter();
         vm.prank(admin);
@@ -113,54 +153,26 @@ contract CCIPEncoderFuzzTest is Test {
         vm.prank(admin);
         encoder.setCcipChainSelector(CHAIN_ID, CCIP_SELECTOR);
 
-        MultichainAction memory action;
-        action.chainId = CHAIN_ID;
-        action.calls = new Call[](callCount);
+        Call[] memory calls = new Call[](callCount);
         for (uint256 i; i < callCount; i++) {
-            action.calls[i] = Call({
-                target: vm.addr(i + 1), value: i == badIndex ? badValue : 0, data: abi.encode(i)
-            });
+            calls[i] = Call({target: vm.addr(i + 1), value: 0, data: abi.encode(i)});
         }
+        bytes memory multichainMessage = MultichainMessages.encode({
+            messageId: 0,
+            receiverHub: fixedReceiverHub,
+            deadline: block.timestamp,
+            action: MultichainAction({chainId: CHAIN_ID, calls: calls})
+        });
 
         vm.expectRevert(IEncoder.InvalidCallValue.selector);
-        encoder.encode(fixedReceiverHub, action);
+        encoder.encode(CHAIN_ID, fixedReceiverHub, value, multichainMessage);
     }
 
-    function testFuzzEncodeReceiverHubZero(uint256 chainId, uint256 callCount) public {
-        callCount = bound(callCount, 0, 8);
-
+    function testFuzzEstimateGas(bytes calldata multichainMessage) public {
         MockRouter router = new MockRouter();
         vm.prank(admin);
         CCIPEncoder encoder = new CCIPEncoder(address(router));
 
-        MultichainAction memory action;
-        action.chainId = chainId;
-        action.calls = new Call[](callCount);
-        for (uint256 i; i < callCount; i++) {
-            action.calls[i] = Call({target: vm.addr(i + 1), value: i, data: abi.encode(i)});
-        }
-
-        vm.expectRevert(IEncoder.InvalidReceiverHub.selector);
-        encoder.encode(address(0x00), action);
-    }
-
-    function testFuzzEstimateGas(uint256 chainId, uint256 callCount, uint256[8] calldata callValues)
-        public
-    {
-        callCount = bound(callCount, 0, 8);
-
-        MockRouter router = new MockRouter();
-        vm.prank(admin);
-        CCIPEncoder encoder = new CCIPEncoder(address(router));
-
-        MultichainAction memory action;
-        action.chainId = chainId;
-        action.calls = new Call[](callCount);
-        for (uint256 i; i < callCount; i++) {
-            action.calls[i] =
-                Call({target: vm.addr(i + 1), value: callValues[i], data: abi.encode(i)});
-        }
-
-        assertEq(encoder.estimateGas(action), 2_000_000);
+        assertEq(encoder.estimateGas(multichainMessage), 2_000_000);
     }
 }
