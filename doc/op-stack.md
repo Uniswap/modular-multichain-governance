@@ -142,7 +142,6 @@ called on Optimism's messenger directly, without the hubs.
 - The portal sells at most `20_000_000` L2 gas per L1 block, across every deposit in that block and
   with the messenger's overhead counted. A send that asks for more than is left reverts with
   `OutOfGas`.
-- See [Gas Estimation](./gas-estimation.md) for sizing `minGasLimit`.
 
 > Note: `minGasLimit` is `0` until the owner sets it. The messenger accepts that and buys only its
 > own overhead, which an action of eight calls runs out of in the fork tests. The action is not

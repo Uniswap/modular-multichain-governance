@@ -147,8 +147,7 @@ and anyone can retry by calling `execute` again with the same message and attest
 
 - A retry that fails again reverts with `NoStateProgressMade`.
 - `gasLimitOverride` can raise the gas for `ccipReceive` but not lower it.
-- `estimateGas` is a placeholder that returns `2_000_000` for every action. See
-  [Gas Estimation](./gas-estimation.md) for sizing one.
+- `estimateGas` is a placeholder that returns `2_000_000` for every action.
 - The failure state does not tell a failed action from a failed verification, and the `OffRamp` logs
   only the start of the revert data: enough to identify which target failed, but not what it
   reverted with.

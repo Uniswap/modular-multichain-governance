@@ -128,8 +128,8 @@ tests' traces, in the replay where the first attempt fails.
 | One call to an empty account with `29_472` bytes of calldata |    `518_000` | Runs out of gas |
 
 > Note: An action that needs more than `160_000` gas is accepted on L1 and fails on Polygon with
-> none of its calls made. It executes only when someone [replays](#retries) it. Size an action with
-> [Gas Estimation](./gas-estimation.md), or plan for the replay.
+> none of its calls made. It executes only when someone [replays](#retries) it. Size an action to
+> fit, or plan for the replay.
 
 ### Sequencing, Replay Protection and Expiry
 
@@ -165,8 +165,7 @@ as the `StateSender` logged it on L1.
   simulating a replay is the way to see why.
 - A replay with data other than what was committed reverts with `!data`. Once a replay has
   succeeded, another reverts with `!found`.
-- The encoder has no gas parameter to set and no `estimateGas`. See
-  [Gas Estimation](./gas-estimation.md) for sizing an action against the gas Polygon grants.
+- The encoder has no gas parameter to set and no `estimateGas`.
 
 ## Failure Cases
 

@@ -125,7 +125,7 @@ A ticket pays two fees, both in Ether and both on L1 send.
 
 The encoder does not quote anything. `gasLimit`, `maxFeePerGas` and `maxSubmissionCost` are storage
 on the encoder, set by its owner with `setGasParameters`, and one set applies to every chain the
-encoder serves. See [Gas Estimation](./gas-estimation.md) for sizing `gasLimit`.
+encoder serves.
 
 The `SenderHub` pays the call values and the gas value from the Ether the `Timelock` sends with
 `sendMultichainActions`. Too little reverts the whole batch with `CallFail`. Any excess stays on the
