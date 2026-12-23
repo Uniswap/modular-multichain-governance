@@ -21,9 +21,8 @@ interface IDecoder {
     ///         Receiver Hub makes its calls now.
     /// @dev A multichain message is `abi.encode(messageId, receiverHub, deadline, action)`, of types
     ///      `(uint256, address, uint256, MultichainAction)`:
-    ///      - `messageId`: number SenderHub gives the message, different for each message it sends,
-    ///        so that every message from one SenderHub has a different hash. It does not order
-    ///        messages.
+    ///      - `messageId`: number SenderHub gives the message, which no other message has, so that
+    ///        every message has a different hash. It does not order messages.
     ///      - `receiverHub`: Receiver Hub the message targets.
     ///      - `deadline`: last timestamp at which the Receiver Hub makes the calls.
     ///      - `action`: chain the message targets, and the calls for the Receiver Hub to make

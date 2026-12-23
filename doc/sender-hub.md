@@ -45,15 +45,14 @@ messages expire before the bridges deliver them. The maximum keeps
 The hub makes the bridge calls itself instead of leaving them to the encoder, so the sender every
 bridge records is the `SenderHub`. That is the address the decoders on the remote chains check.
 
-Every message a hub sends has a different `messageHash`, even if two messages carry the same calls
-to the same chain in the same block. The `ReceiverHub` relies on this to make the calls of each
-message at most once. The `messageId` makes the hash unique. The hub takes it from `nextMessageId`,
-which starts at zero and which the hub increases by one for each message, whatever its chain.
+Every message has a different `messageHash`, even if two messages carry the same calls to the same
+chain in the same block. The `ReceiverHub` relies on this to tell messages apart when it
+[consumes](./receiver-hub.md#consumption) them. The `messageId` makes the hash unique. The hub takes
+it from `nextMessageId`, which it increases by one for each message, whatever its chain.
 
-A replacement `SenderHub` starts again at message ID zero. One of its messages shares a hash with a
-message of the hub it replaced only if both have the same `messageId`, `ReceiverHub`, chain and
-calls, and the same `deadline` to the second. The `ReceiverHub` would then make those calls once,
-not twice.
+`nextMessageId` starts at the hub's own address shifted left by 96 bits. The upper 160 bits of a
+`messageId` are therefore the address of the `SenderHub` that sent the message, so a replacement
+`SenderHub` never repeats a `messageId` or a `messageHash` of the hub it replaced.
 
 A message has one `messageId` and one `messageHash` however many bridge calls send it. The
 `messageId` does not order messages: the `ReceiverHub` makes their calls in whatever order the

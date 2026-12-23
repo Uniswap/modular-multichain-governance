@@ -186,7 +186,7 @@ abstract contract L1CrossDomainMessengerIntegrationTest is Test {
         // Expect the Sender Hub and the Receiver Hub to log the same hash for the message.
         bytes32 multichainMessageHash = keccak256(
             MultichainMessages.encode({
-                messageId: 0,
+                messageId: MultichainMessages.messageIdAt(address(senderHub), 0),
                 receiverHub: address(receiverHub),
                 deadline: deadline,
                 action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
@@ -194,7 +194,7 @@ abstract contract L1CrossDomainMessengerIntegrationTest is Test {
         );
 
         bytes memory multichainMessage = MultichainMessages.encode({
-            messageId: 0,
+            messageId: MultichainMessages.messageIdAt(address(senderHub), 0),
             receiverHub: address(receiverHub),
             deadline: deadline,
             action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
@@ -673,7 +673,7 @@ abstract contract L1CrossDomainMessengerIntegrationTest is Test {
 
         bytes32 multichainMessageHash = keccak256(
             MultichainMessages.encode({
-                messageId: 0,
+                messageId: MultichainMessages.messageIdAt(address(senderHub), 0),
                 receiverHub: address(receiverHub),
                 deadline: deadline,
                 action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
@@ -1076,7 +1076,7 @@ contract L1CrossDomainMessengerMultichainTest is Test {
                 remotes[i].l1Messenger,
                 keccak256(
                     MultichainMessages.encode({
-                        messageId: i,
+                        messageId: MultichainMessages.messageIdAt(address(senderHub), i),
                         receiverHub: address(remotes[i].receiverHub),
                         deadline: deadline,
                         action: MultichainAction({
@@ -1115,7 +1115,7 @@ contract L1CrossDomainMessengerMultichainTest is Test {
                 ICrossDomainMessengerCalls.crossDomainMessengerCall.selector,
                 keccak256(
                     MultichainMessages.encode({
-                        messageId: i,
+                        messageId: MultichainMessages.messageIdAt(address(senderHub), i),
                         receiverHub: address(remotes[i].receiverHub),
                         deadline: deadline,
                         action: MultichainAction({

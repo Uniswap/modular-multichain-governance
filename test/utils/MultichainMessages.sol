@@ -22,6 +22,13 @@ library MultichainMessages {
         return abi.encode(messageId, receiverHub, deadline, action);
     }
 
+    /// @notice Message ID a SenderHub gives one of its messages.
+    /// @param senderHub SenderHub that sends the message.
+    /// @param index Number of messages the SenderHub sent before it.
+    function messageIdAt(address senderHub, uint256 index) internal pure returns (uint256) {
+        return (uint256(uint160(senderHub)) << 96) + index;
+    }
+
     /// @notice Decodes a message into its fields.
     function decode(bytes memory multichainMessage)
         internal

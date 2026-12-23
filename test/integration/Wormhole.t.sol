@@ -162,7 +162,7 @@ abstract contract WormholeIntegrationTest is Test {
         // Expect the Sender Hub and the Receiver Hub to log the same hash for the message.
         bytes32 messageHash = keccak256(
             MultichainMessages.encode({
-                messageId: 0,
+                messageId: MultichainMessages.messageIdAt(address(senderHub), 0),
                 receiverHub: address(receiverHub),
                 deadline: deadline,
                 action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
@@ -170,7 +170,7 @@ abstract contract WormholeIntegrationTest is Test {
         );
 
         bytes memory payload = MultichainMessages.encode({
-            messageId: 0,
+            messageId: MultichainMessages.messageIdAt(address(senderHub), 0),
             receiverHub: address(receiverHub),
             deadline: deadline,
             action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
@@ -403,7 +403,7 @@ abstract contract WormholeIntegrationTest is Test {
             assertEq(
                 messages[i].payload,
                 MultichainMessages.encode({
-                    messageId: i,
+                    messageId: MultichainMessages.messageIdAt(address(senderHub), i),
                     receiverHub: address(receiverHub),
                     deadline: deadline,
                     action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
@@ -590,6 +590,65 @@ abstract contract WormholeIntegrationTest is Test {
         assertEq(target.callCount(), 1);
     }
 
+    function testRelayAfterSenderHubReplaced() public {
+        Call[] memory calls = new Call[](1);
+        calls[0] = Call({target: address(target), value: 0, data: CALL_DATA});
+
+        MultichainAction[] memory actions = new MultichainAction[](1);
+        actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: calls});
+
+        // Both Sender Hubs send the same action as their first message, in the same block, so the
+        // messages have the same Receiver Hub, deadline and action.
+        vm.startPrank(admin);
+        SenderHub otherSenderHub = new SenderHub(MIN_MESSAGE_TIMEOUT, MESSAGE_TIMEOUT);
+        otherSenderHub.setEncoder(L2_CHAIN_ID, address(encoder));
+        otherSenderHub.setReceiverHub(L2_CHAIN_ID, address(receiverHub));
+
+        vm.recordLogs();
+
+        senderHub.sendMultichainActions(actions);
+        otherSenderHub.sendMultichainActions(actions);
+        vm.stopPrank();
+
+        WormholeRelayer.Message[] memory messages =
+            WormholeRelayer.messages(vm.getRecordedLogs(), MAINNET_WORMHOLE);
+
+        assertEq(messages.length, 2);
+
+        vm.selectFork(l2Fork);
+
+        bytes memory encodedVM = WormholeRelayer.sign(messages[0], L2_WORMHOLE);
+        bytes memory otherVM = WormholeRelayer.sign(messages[1], L2_WORMHOLE);
+
+        (bool success,) = WormholeRelayer.relay(address(receiverHub), encodedVM);
+
+        assertTrue(success);
+        assertEq(target.callCount(), 1);
+
+        // Governance replaces the Sender Hub by setting a decoder that trusts the new one. The
+        // Receiver Hub keeps its record of consumed messages.
+        vm.startPrank(remoteAdmin);
+        WormholeDecoder otherDecoder =
+            new WormholeDecoder(address(otherSenderHub), address(receiverHub), L2_WORMHOLE);
+        receiverHub.setDecoder(IWormholeCalls.wormholeCall.selector, address(otherDecoder));
+        vm.stopPrank();
+
+        // The new Sender Hub's message has its own hash, so the Receiver Hub makes its calls.
+        vm.expectEmit(address(receiverHub));
+        emit IReceiverHub.MultichainMessageReceived(
+            IWormholeCalls.wormholeCall.selector,
+            keccak256(messages[1].payload),
+            IReceiverHub.Disposition.CallsMade,
+            address(this),
+            address(otherDecoder)
+        );
+
+        (success,) = WormholeRelayer.relay(address(receiverHub), otherVM);
+
+        assertTrue(success);
+        assertEq(target.callCount(), 2);
+    }
+
     function testRelayToOtherReceiverHub() public {
         vm.selectFork(l2Fork);
 
@@ -659,7 +718,7 @@ abstract contract WormholeIntegrationTest is Test {
 
         bytes32 messageHash = keccak256(
             MultichainMessages.encode({
-                messageId: 0,
+                messageId: MultichainMessages.messageIdAt(address(senderHub), 0),
                 receiverHub: address(receiverHub),
                 deadline: deadline,
                 action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
@@ -1098,7 +1157,7 @@ abstract contract WormholeIntegrationTest is Test {
             sequence: messages[0].sequence,
             consistencyLevel: messages[0].consistencyLevel,
             payload: MultichainMessages.encode({
-                messageId: 0,
+                messageId: MultichainMessages.messageIdAt(address(senderHub), 0),
                 receiverHub: address(receiverHub),
                 deadline: deadline,
                 action: MultichainAction({chainId: L2_CHAIN_ID, calls: forgedCalls})
@@ -1318,7 +1377,7 @@ contract WormholeMultichainTest is Test {
                 MAINNET_WORMHOLE,
                 keccak256(
                     MultichainMessages.encode({
-                        messageId: i,
+                        messageId: MultichainMessages.messageIdAt(address(senderHub), i),
                         receiverHub: address(remotes[i].receiverHub),
                         deadline: deadline,
                         action: MultichainAction({
@@ -1344,7 +1403,7 @@ contract WormholeMultichainTest is Test {
             assertEq(
                 messages[i].payload,
                 MultichainMessages.encode({
-                    messageId: i,
+                    messageId: MultichainMessages.messageIdAt(address(senderHub), i),
                     receiverHub: address(remotes[i].receiverHub),
                     deadline: deadline,
                     action: MultichainAction({chainId: remotes[i].chainId, calls: actions[i].calls})
@@ -1362,7 +1421,7 @@ contract WormholeMultichainTest is Test {
                 IWormholeCalls.wormholeCall.selector,
                 keccak256(
                     MultichainMessages.encode({
-                        messageId: i,
+                        messageId: MultichainMessages.messageIdAt(address(senderHub), i),
                         receiverHub: address(remotes[i].receiverHub),
                         deadline: deadline,
                         action: MultichainAction({

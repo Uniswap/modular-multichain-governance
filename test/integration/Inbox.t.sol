@@ -161,7 +161,7 @@ abstract contract InboxIntegrationTest is Test {
         // Expect the Sender Hub and the Receiver Hub to log the same hash for the message.
         bytes32 messageHash = keccak256(
             MultichainMessages.encode({
-                messageId: 0,
+                messageId: MultichainMessages.messageIdAt(address(senderHub), 0),
                 receiverHub: address(receiverHub),
                 deadline: deadline,
                 action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
@@ -169,7 +169,7 @@ abstract contract InboxIntegrationTest is Test {
         );
 
         bytes memory multichainMessage = MultichainMessages.encode({
-            messageId: 0,
+            messageId: MultichainMessages.messageIdAt(address(senderHub), 0),
             receiverHub: address(receiverHub),
             deadline: deadline,
             action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
@@ -555,7 +555,7 @@ abstract contract InboxIntegrationTest is Test {
 
         bytes32 messageHash = keccak256(
             MultichainMessages.encode({
-                messageId: 0,
+                messageId: MultichainMessages.messageIdAt(address(senderHub), 0),
                 receiverHub: address(receiverHub),
                 deadline: deadline,
                 action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
@@ -898,7 +898,7 @@ abstract contract InboxIntegrationTest is Test {
         actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: calls});
 
         bytes memory message = MultichainMessages.encode({
-            messageId: 0,
+            messageId: MultichainMessages.messageIdAt(address(senderHub), 0),
             receiverHub: address(receiverHub),
             deadline: deadline,
             action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
@@ -938,7 +938,7 @@ abstract contract InboxIntegrationTest is Test {
         actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: calls});
 
         bytes memory message = MultichainMessages.encode({
-            messageId: 0,
+            messageId: MultichainMessages.messageIdAt(address(senderHub), 0),
             receiverHub: address(receiverHub),
             deadline: deadline,
             action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
@@ -1003,7 +1003,7 @@ abstract contract InboxIntegrationTest is Test {
         actions[0] = MultichainAction({chainId: L2_CHAIN_ID, calls: calls});
 
         bytes memory multichainMessage = MultichainMessages.encode({
-            messageId: 0,
+            messageId: MultichainMessages.messageIdAt(address(senderHub), 0),
             receiverHub: address(receiverHub),
             deadline: deadline,
             action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})

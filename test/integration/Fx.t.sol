@@ -151,7 +151,7 @@ abstract contract FxIntegrationTest is Test {
         // Expect the Sender Hub and the Receiver Hub to log the same hash for the message.
         bytes32 messageHash = keccak256(
             MultichainMessages.encode({
-                messageId: 0,
+                messageId: MultichainMessages.messageIdAt(address(senderHub), 0),
                 receiverHub: address(receiverHub),
                 deadline: deadline,
                 action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
@@ -159,7 +159,7 @@ abstract contract FxIntegrationTest is Test {
         );
 
         bytes memory message = MultichainMessages.encode({
-            messageId: 0,
+            messageId: MultichainMessages.messageIdAt(address(senderHub), 0),
             receiverHub: address(receiverHub),
             deadline: deadline,
             action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})
@@ -434,7 +434,7 @@ abstract contract FxIntegrationTest is Test {
 
         bytes32 messageHash = keccak256(
             MultichainMessages.encode({
-                messageId: 0,
+                messageId: MultichainMessages.messageIdAt(address(senderHub), 0),
                 receiverHub: address(receiverHub),
                 deadline: deadline,
                 action: MultichainAction({chainId: L2_CHAIN_ID, calls: calls})

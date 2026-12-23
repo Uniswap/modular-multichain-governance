@@ -22,7 +22,9 @@ contract SenderHub is Owned(msg.sender), ISenderHub {
     uint256 public messageTimeout;
 
     /// @inheritdoc ISenderHub
-    uint256 public nextMessageId;
+    /// @dev Starts at the hub's own address, followed by 96 zero bits, so no two hubs give the same
+    ///      message ID.
+    uint256 public nextMessageId = uint256(uint160(address(this))) << 96;
 
     /// @inheritdoc ISenderHub
     mapping(uint256 chainId => address) public encoders;

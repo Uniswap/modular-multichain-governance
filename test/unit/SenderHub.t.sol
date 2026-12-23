@@ -63,6 +63,7 @@ contract SenderHubTest is Test {
         assertEq(fresh.owner(), admin);
         assertEq(fresh.MIN_MESSAGE_TIMEOUT(), MIN_MESSAGE_TIMEOUT);
         assertEq(fresh.messageTimeout(), MESSAGE_TIMEOUT);
+        assertEq(fresh.nextMessageId(), uint256(uint160(address(fresh))) << 96);
     }
 
     function testConstructorMessageTimeoutAtMin() public {
@@ -283,7 +284,7 @@ contract SenderHubTest is Test {
 
         bytes32 messageHash = keccak256(
             MultichainMessages.encode({
-                messageId: 0,
+                messageId: MultichainMessages.messageIdAt(address(senderHub), 0),
                 receiverHub: senderHub.receiverHubs(actions[0].chainId),
                 deadline: block.timestamp + MESSAGE_TIMEOUT,
                 action: MultichainAction({chainId: actions[0].chainId, calls: actions[0].calls})
@@ -305,7 +306,7 @@ contract SenderHubTest is Test {
         assertEq(
             encoder.lastMultichainMessage(),
             MultichainMessages.encode({
-                messageId: 0,
+                messageId: MultichainMessages.messageIdAt(address(senderHub), 0),
                 receiverHub: senderHub.receiverHubs(actions[0].chainId),
                 deadline: block.timestamp + MESSAGE_TIMEOUT,
                 action: MultichainAction({chainId: actions[0].chainId, calls: actions[0].calls})
@@ -336,7 +337,7 @@ contract SenderHubTest is Test {
         assertEq(
             encoder.lastMultichainMessage(),
             MultichainMessages.encode({
-                messageId: 0,
+                messageId: MultichainMessages.messageIdAt(address(senderHub), 0),
                 receiverHub: senderHub.receiverHubs(actions[0].chainId),
                 deadline: block.timestamp + MESSAGE_TIMEOUT,
                 action: MultichainAction({chainId: actions[0].chainId, calls: actions[0].calls})
@@ -363,7 +364,7 @@ contract SenderHubTest is Test {
 
         bytes memory expected = bytes.concat(
             abi.encode(
-                uint256(0),
+                uint256(uint160(address(senderHub))) << 96,
                 receiverHub,
                 SEND_TIMESTAMP + MESSAGE_TIMEOUT,
                 uint256(0x80),
@@ -665,7 +666,7 @@ contract SenderHubTest is Test {
 
         bytes32 messageHash = keccak256(
             MultichainMessages.encode({
-                messageId: 0,
+                messageId: MultichainMessages.messageIdAt(address(senderHub), 0),
                 receiverHub: senderHub.receiverHubs(actions[0].chainId),
                 deadline: block.timestamp + MESSAGE_TIMEOUT,
                 action: MultichainAction({chainId: actions[0].chainId, calls: actions[0].calls})
@@ -747,7 +748,7 @@ contract SenderHubTest is Test {
             address(bridge),
             keccak256(
                 MultichainMessages.encode({
-                    messageId: 0,
+                    messageId: MultichainMessages.messageIdAt(address(senderHub), 0),
                     receiverHub: senderHub.receiverHubs(actions[0].chainId),
                     deadline: block.timestamp + MESSAGE_TIMEOUT,
                     action: MultichainAction({chainId: actions[0].chainId, calls: actions[0].calls})
@@ -761,7 +762,7 @@ contract SenderHubTest is Test {
             address(bridgeB),
             keccak256(
                 MultichainMessages.encode({
-                    messageId: 1,
+                    messageId: MultichainMessages.messageIdAt(address(senderHub), 1),
                     receiverHub: senderHub.receiverHubs(actions[1].chainId),
                     deadline: block.timestamp + MESSAGE_TIMEOUT,
                     action: MultichainAction({chainId: actions[1].chainId, calls: actions[1].calls})
@@ -775,7 +776,7 @@ contract SenderHubTest is Test {
             address(bridgeC),
             keccak256(
                 MultichainMessages.encode({
-                    messageId: 2,
+                    messageId: MultichainMessages.messageIdAt(address(senderHub), 2),
                     receiverHub: senderHub.receiverHubs(actions[2].chainId),
                     deadline: block.timestamp + MESSAGE_TIMEOUT,
                     action: MultichainAction({chainId: actions[2].chainId, calls: actions[2].calls})
@@ -838,7 +839,7 @@ contract SenderHubTest is Test {
         assertEq(
             encoder.lastMultichainMessage(),
             MultichainMessages.encode({
-                messageId: 0,
+                messageId: MultichainMessages.messageIdAt(address(senderHub), 0),
                 receiverHub: senderHub.receiverHubs(actions[0].chainId),
                 deadline: block.timestamp + MESSAGE_TIMEOUT,
                 action: MultichainAction({chainId: actions[0].chainId, calls: actions[0].calls})
@@ -850,7 +851,7 @@ contract SenderHubTest is Test {
         assertEq(
             encoderB.lastMultichainMessage(),
             MultichainMessages.encode({
-                messageId: 1,
+                messageId: MultichainMessages.messageIdAt(address(senderHub), 1),
                 receiverHub: senderHub.receiverHubs(actions[1].chainId),
                 deadline: block.timestamp + MESSAGE_TIMEOUT,
                 action: MultichainAction({chainId: actions[1].chainId, calls: actions[1].calls})
@@ -862,7 +863,7 @@ contract SenderHubTest is Test {
         assertEq(
             encoderC.lastMultichainMessage(),
             MultichainMessages.encode({
-                messageId: 2,
+                messageId: MultichainMessages.messageIdAt(address(senderHub), 2),
                 receiverHub: senderHub.receiverHubs(actions[2].chainId),
                 deadline: block.timestamp + MESSAGE_TIMEOUT,
                 action: MultichainAction({chainId: actions[2].chainId, calls: actions[2].calls})
@@ -889,7 +890,7 @@ contract SenderHubTest is Test {
 
         bytes32 firstMessageHash = keccak256(
             MultichainMessages.encode({
-                messageId: 0,
+                messageId: MultichainMessages.messageIdAt(address(senderHub), 0),
                 receiverHub: senderHub.receiverHubs(actions[0].chainId),
                 deadline: block.timestamp + MESSAGE_TIMEOUT,
                 action: MultichainAction({chainId: actions[0].chainId, calls: actions[0].calls})
@@ -898,7 +899,7 @@ contract SenderHubTest is Test {
 
         bytes32 secondMessageHash = keccak256(
             MultichainMessages.encode({
-                messageId: 1,
+                messageId: MultichainMessages.messageIdAt(address(senderHub), 1),
                 receiverHub: senderHub.receiverHubs(actions[1].chainId),
                 deadline: block.timestamp + MESSAGE_TIMEOUT,
                 action: MultichainAction({chainId: actions[1].chainId, calls: actions[1].calls})
@@ -942,21 +943,71 @@ contract SenderHubTest is Test {
         actions[1].chainId = OTHER_CHAIN_ID;
         actions[1].calls = new Call[](0);
 
-        assertEq(senderHub.nextMessageId(), 0);
+        assertEq(senderHub.nextMessageId(), MultichainMessages.messageIdAt(address(senderHub), 0));
 
         vm.prank(admin);
         senderHub.sendMultichainActions(actions);
 
-        assertEq(MultichainMessages.messageIdOf(encoder.lastMultichainMessage()), 0);
-        assertEq(MultichainMessages.messageIdOf(otherEncoder.lastMultichainMessage()), 1);
-        assertEq(senderHub.nextMessageId(), 2);
+        assertEq(
+            MultichainMessages.messageIdOf(encoder.lastMultichainMessage()),
+            MultichainMessages.messageIdAt(address(senderHub), 0)
+        );
+        assertEq(
+            MultichainMessages.messageIdOf(otherEncoder.lastMultichainMessage()),
+            MultichainMessages.messageIdAt(address(senderHub), 1)
+        );
+        assertEq(senderHub.nextMessageId(), MultichainMessages.messageIdAt(address(senderHub), 2));
 
         vm.prank(admin);
         senderHub.sendMultichainActions(actions);
 
-        assertEq(MultichainMessages.messageIdOf(encoder.lastMultichainMessage()), 2);
-        assertEq(MultichainMessages.messageIdOf(otherEncoder.lastMultichainMessage()), 3);
-        assertEq(senderHub.nextMessageId(), 4);
+        assertEq(
+            MultichainMessages.messageIdOf(encoder.lastMultichainMessage()),
+            MultichainMessages.messageIdAt(address(senderHub), 2)
+        );
+        assertEq(
+            MultichainMessages.messageIdOf(otherEncoder.lastMultichainMessage()),
+            MultichainMessages.messageIdAt(address(senderHub), 3)
+        );
+        assertEq(senderHub.nextMessageId(), MultichainMessages.messageIdAt(address(senderHub), 4));
+    }
+
+    function testSendMultichainActionsReplacementSenderHub() public {
+        MockEncoder otherEncoder = new MockEncoder();
+
+        vm.startPrank(admin);
+        SenderHub otherSenderHub = new SenderHub(MIN_MESSAGE_TIMEOUT, MESSAGE_TIMEOUT);
+        senderHub.setEncoder(CHAIN_ID, address(encoder));
+        senderHub.setReceiverHub(CHAIN_ID, receiverHub);
+        otherSenderHub.setEncoder(CHAIN_ID, address(otherEncoder));
+        otherSenderHub.setReceiverHub(CHAIN_ID, receiverHub);
+
+        MultichainAction[] memory actions = new MultichainAction[](1);
+        actions[0].chainId = CHAIN_ID;
+        actions[0].calls = new Call[](1);
+        actions[0].calls[0] = Call({target: actionTarget, value: 0, data: ACTION_DATA});
+
+        senderHub.sendMultichainActions(actions);
+        otherSenderHub.sendMultichainActions(actions);
+        vm.stopPrank();
+
+        (uint256 messageId, address hub, uint256 messageDeadline, MultichainAction memory action) =
+            MultichainMessages.decode(encoder.lastMultichainMessage());
+        (
+            uint256 otherMessageId,
+            address otherHub,
+            uint256 otherDeadline,
+            MultichainAction memory otherAction
+        ) = MultichainMessages.decode(otherEncoder.lastMultichainMessage());
+
+        assertEq(hub, otherHub);
+        assertEq(messageDeadline, otherDeadline);
+        assertEq(abi.encode(action), abi.encode(otherAction));
+        assertNotEq(messageId, otherMessageId);
+        assertNotEq(
+            keccak256(encoder.lastMultichainMessage()),
+            keccak256(otherEncoder.lastMultichainMessage())
+        );
     }
 
     function testSendMultichainActionsMultipleBridgeCallsShareMessageId() public {
@@ -987,8 +1038,11 @@ contract SenderHubTest is Test {
         assertEq(logs.length, 2);
         assertEq(logs[0].topics[3], keccak256(encoder.lastMultichainMessage()));
         assertEq(logs[1].topics[3], keccak256(encoder.lastMultichainMessage()));
-        assertEq(MultichainMessages.messageIdOf(encoder.lastMultichainMessage()), 0);
-        assertEq(senderHub.nextMessageId(), 1);
+        assertEq(
+            MultichainMessages.messageIdOf(encoder.lastMultichainMessage()),
+            MultichainMessages.messageIdAt(address(senderHub), 0)
+        );
+        assertEq(senderHub.nextMessageId(), MultichainMessages.messageIdAt(address(senderHub), 1));
     }
 
     function testSendMultichainActionsRevertKeepsNextMessageId() public {
@@ -1021,14 +1075,17 @@ contract SenderHubTest is Test {
         );
         senderHub.sendMultichainActions(actions);
 
-        assertEq(senderHub.nextMessageId(), 1);
+        assertEq(senderHub.nextMessageId(), MultichainMessages.messageIdAt(address(senderHub), 1));
 
         bridge.setRevert(false);
 
         vm.prank(admin);
         senderHub.sendMultichainActions(actions);
 
-        assertEq(MultichainMessages.messageIdOf(encoder.lastMultichainMessage()), 1);
+        assertEq(
+            MultichainMessages.messageIdOf(encoder.lastMultichainMessage()),
+            MultichainMessages.messageIdAt(address(senderHub), 1)
+        );
     }
 
     function testSendMultichainActionsReentrantSendMessageId() public {
@@ -1066,9 +1123,15 @@ contract SenderHubTest is Test {
 
         assertEq(encoder.encodeCount(), 1);
         assertEq(otherEncoder.encodeCount(), 1);
-        assertEq(MultichainMessages.messageIdOf(encoder.lastMultichainMessage()), 0);
-        assertEq(MultichainMessages.messageIdOf(otherEncoder.lastMultichainMessage()), 1);
-        assertEq(senderHub.nextMessageId(), 2);
+        assertEq(
+            MultichainMessages.messageIdOf(encoder.lastMultichainMessage()),
+            MultichainMessages.messageIdAt(address(senderHub), 0)
+        );
+        assertEq(
+            MultichainMessages.messageIdOf(otherEncoder.lastMultichainMessage()),
+            MultichainMessages.messageIdAt(address(senderHub), 1)
+        );
+        assertEq(senderHub.nextMessageId(), MultichainMessages.messageIdAt(address(senderHub), 2));
     }
 
     function testSendMultichainActionsEncoderNotSet() public {
@@ -1314,7 +1377,7 @@ contract SenderHubTest is Test {
             )
         );
         assertEq(bridge.callCount(), 0);
-        assertEq(senderHub.nextMessageId(), 0);
+        assertEq(senderHub.nextMessageId(), MultichainMessages.messageIdAt(address(senderHub), 0));
 
         secondBridge.setRevert(false);
 
@@ -1323,7 +1386,7 @@ contract SenderHubTest is Test {
 
         assertEq(bridge.callCount(), 1);
         assertEq(secondBridge.callCount(), 1);
-        assertEq(senderHub.nextMessageId(), 1);
+        assertEq(senderHub.nextMessageId(), MultichainMessages.messageIdAt(address(senderHub), 1));
     }
 
     function testSendMultichainActionsInsufficientValue() public {

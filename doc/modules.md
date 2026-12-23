@@ -50,7 +50,7 @@ abi.encode(messageId, receiverHub, deadline, action)
 
 | Field         | Type               | Holds                                                                    |
 | ------------- | ------------------ | ------------------------------------------------------------------------ |
-| `messageId`   | `uint256`          | A number that is different for each message the `SenderHub` sends         |
+| `messageId`   | `uint256`          | A number the `SenderHub` gives the message, which no other message has    |
 | `receiverHub` | `address`          | The `ReceiverHub` the message targets                                    |
 | `deadline`    | `uint256`          | The last timestamp at which the `ReceiverHub` makes the calls            |
 | `action`      | `MultichainAction` | The chain the message targets, and the calls for the `ReceiverHub` there |

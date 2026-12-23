@@ -333,7 +333,7 @@ contract SenderHubFuzzTest is Test {
         assertEq(
             encoder.lastMultichainMessage(),
             MultichainMessages.encode({
-                messageId: 0,
+                messageId: MultichainMessages.messageIdAt(address(senderHub), 0),
                 receiverHub: senderHub.receiverHubs(actions[0].chainId),
                 deadline: block.timestamp + MESSAGE_TIMEOUT,
                 action: MultichainAction({chainId: actions[0].chainId, calls: actions[0].calls})
@@ -397,6 +397,20 @@ contract SenderHubFuzzTest is Test {
         senderHub.sendMultichainActions(actions);
 
         assertEq(senderHub.nextMessageId(), messageId + 1);
+    }
+
+    function testFuzzSendMultichainActionsMessageIdAcrossSenderHubs(
+        uint96 messageCount,
+        uint96 otherMessageCount
+    ) public {
+        messageCount = uint96(bound(messageCount, 0, type(uint96).max - 1));
+        otherMessageCount = uint96(bound(otherMessageCount, 0, type(uint96).max - 1));
+
+        uint256 messageId = _sendAfter(messageCount);
+        uint256 otherMessageId = _sendAfter(otherMessageCount);
+
+        assertNotEq(messageId, otherMessageId);
+        assertNotEq(messageId >> 96, otherMessageId >> 96);
     }
 
     function testFuzzSendMultichainActionsSumsCallValues(
@@ -527,5 +541,33 @@ contract SenderHubFuzzTest is Test {
         assertEq(
             returnData, abi.encodeWithSelector(ISenderHub.CallFail.selector, bridge, bytes(""))
         );
+    }
+
+    /// @dev Deploys a SenderHub, has it send a message as if it sent `messageCount` before, and
+    ///      returns the message's ID.
+    function _sendAfter(uint96 messageCount) internal returns (uint256 messageId) {
+        MockEncoder encoder = new MockEncoder();
+
+        vm.startPrank(admin);
+        SenderHub senderHub = new SenderHub(MIN_MESSAGE_TIMEOUT, MESSAGE_TIMEOUT);
+        senderHub.setEncoder(CHAIN_ID, address(encoder));
+        senderHub.setReceiverHub(CHAIN_ID, fixedReceiverHub);
+        vm.stopPrank();
+
+        uint256 nextMessageId = senderHub.nextMessageId() + messageCount;
+        stdstore.target(address(senderHub))
+            .sig(ISenderHub.nextMessageId.selector)
+            .checked_write(nextMessageId);
+
+        MultichainAction[] memory actions = new MultichainAction[](1);
+        actions[0].chainId = CHAIN_ID;
+
+        vm.prank(admin);
+        senderHub.sendMultichainActions(actions);
+
+        messageId = MultichainMessages.messageIdOf(encoder.lastMultichainMessage());
+
+        assertEq(messageId, nextMessageId);
+        assertEq(address(uint160(messageId >> 96)), address(senderHub));
     }
 }

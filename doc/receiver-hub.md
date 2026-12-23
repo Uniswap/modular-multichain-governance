@@ -69,9 +69,10 @@ chain.
 ## Consumption
 
 The hub makes the calls of each message at most once. Before it makes them, it sets
-`consumed[messageHash]` to true, and it makes no call for a message that is already consumed. The
-`SenderHub` gives each of its messages a different hash, so two messages with the same calls both
-run. See [Sending](./sender-hub.md#sending).
+`consumed[messageHash]` to true, and it makes no call for a message that is already consumed. Every
+message has a different hash, so consuming one message never stops the calls of another, even if
+both carry the same calls or different `SenderHub`s sent them. See
+[Sending](./sender-hub.md#sending).
 
 Consumption does not depend on which bridge or decoder delivers the message:
 

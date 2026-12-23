@@ -33,8 +33,8 @@ interface ISenderHub {
 
     /// @notice Logged for each bridge call that sends a multichain message.
     /// @dev `encoder` is not indexed, since it is `encoders(chainId)` when the hub sent the
-    ///      message. Every message the hub sends has a different `messageHash`. The bridge calls
-    ///      of one message share it.
+    ///      message. Every message has a different `messageHash`, including one from another
+    ///      SenderHub. The bridge calls of one message share it.
     /// @param chainId Chain the message targets.
     /// @param bridge Bridge called (returned by `encoder`).
     /// @param messageHash Hash of the encoded multichain message, which the `ReceiverHub` logs
@@ -66,8 +66,9 @@ interface ISenderHub {
     function messageTimeout() external view returns (uint256);
 
     /// @notice Message ID the hub gives the next message it sends.
-    /// @dev The hub gives each message one ID, however many bridge calls send it. The IDs are
-    ///      shared by every chain, and make the hub's messages unique. They do not order messages.
+    /// @dev The hub gives each message one ID, however many bridge calls send it and whichever chain
+    ///      it targets. No other message has the same ID, including one from another SenderHub. IDs
+    ///      do not order messages.
     /// @return Next message ID.
     function nextMessageId() external view returns (uint256);
 
